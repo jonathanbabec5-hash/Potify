@@ -1,0 +1,335 @@
+--- a/artifacts/potify-high-life/src/game/store.ts
++++ b/artifacts/potify-high-life/src/game/store.ts
+@@ -10,6 +10,8 @@
+ import { DESK_LEASE_ACTION, chooseStory, freshStory, readStory, validateStory, type ChoiceId, type Resident, type StoryItem, type StoryProgress } from './story.ts';
+ 
+ import { GUILD_ARCS,guildDone,guildNext,guildStage,guildStationHere,hasPeakCrop,validGuild,type GuildArc,type GuildProgress,type GuildStation } from './guildArcs.ts';
++
++import { advanceEssence, essenceStage } from './gardenEssence.mjs';
+ 
+ export type Zone = 'tower' | 'rooftop' | 'town' | 'greenhouse' | 'apartment';
+ export interface Plot {
+@@ -87,6 +89,7 @@
+   errands: ErrandProgress;
+   roots: Roots;
+   guild?:GuildProgress;
++  essence?:number;
+   friendGifts: FriendGifts;
+   guestFriends: GuestFriends;
+   position: { x: number; z: number; zone: Zone; floor?: number; home?:HomeId };
+@@ -143,7 +146,7 @@
+ const validColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+ const seedExists = (id: string) => SEEDS.some(s => s.id === id);
+ 
+-type Additions = 'story' | 'projects' | 'crate' | 'deliveries' | 'warehouse' | 'life' | 'errands' | 'roots' | 'friendGifts' | 'guestFriends';
++type Additions = 'story' | 'projects' | 'crate' | 'deliveries' | 'warehouse' | 'life' | 'errands' | 'roots' | 'friendGifts' | 'guestFriends' | 'essence';
+ type SavedGame = Omit<GameState, Additions | keyof HeadLook> & Partial<Pick<GameState, Additions>> &
+   { hairStyle?: unknown; wearsCap?: unknown };
+ type AvatarEdit = Partial<Pick<GameState, 'name' | 'shirt' | 'skin'> & HeadLook>;
+@@ -213,7 +216,7 @@
+     if (!raw) return initial;
+     const parsed: unknown = JSON.parse(raw);
+     if (!validateSave(parsed)) return { ...initial, saveError: 'Your saved game could not be read. It has not been overwritten. Reset from settings to start fresh.' };
+-    return { ...parsed, ...readHeadLook(parsed), life: parsed.life ?? initial.life, errands: parsed.errands ?? initial.errands, roots:readRoots(parsed.roots), friendGifts:parsed.friendGifts??{}, guestFriends:parsed.guestFriends??{}, warehouse: parsed.warehouse ?? initial.warehouse, projects: parsed.projects ?? [], deliveries: parsed.deliveries ?? 0, crate: parsed.crate ?? null, story: parsed.story ?? initial.story, saveError: null };
++    return { ...parsed, essence:essenceStage(parsed.essence), ...readHeadLook(parsed), life: parsed.life ?? initial.life, errands: parsed.errands ?? initial.errands, roots:readRoots(parsed.roots), friendGifts:parsed.friendGifts??{}, guestFriends:parsed.guestFriends??{}, warehouse: parsed.warehouse ?? initial.warehouse, projects: parsed.projects ?? [], deliveries: parsed.deliveries ?? 0, crate: parsed.crate ?? null, story: parsed.story ?? initial.story, saveError: null };
+   } catch {
+     return { ...initial, saveError: 'Local save storage is unavailable or unreadable. Progress cannot be saved until browser storage is available.' };
+   }
+@@ -328,6 +331,13 @@
+ 
+ export const game = {
+   getState: () => state,
++  progressEssence(station:string,choice?:string) {
++    if(saveLocked)return false;
++    const next=advanceEssence(state,station,choice);
++    if(next===null)return false;
++    commit({...state,essence:next});
++    return true;
++  },
+   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+   start(avatar: AvatarEdit = {}): string {
+     if (saveLocked) return state.saveError ?? 'Resolve the save error before starting.';
+--- a/artifacts/potify-high-life/src/game/audio.ts
++++ b/artifacts/potify-high-life/src/game/audio.ts
+@@ -195,8 +195,14 @@
+   radio.volume=1;
+ }
+ 
++let essenceMusicHold = false;
++export function setEssenceMusicHold(hold:boolean) {
++  if (essenceMusicHold === hold) return;
++  essenceMusicHold=hold;
++  syncRadio();
++}
+ function syncRadio() {
+-  if (!playingGame || muted || !musicOn || document.hidden || !audioPageActive) {
++  if (essenceMusicHold || !playingGame || muted || !musicOn || document.hidden || !audioPageActive) {
+     if(radio && (!radio.paused || playPending)){
+       radio.pause();
+       cancelAnimationFrame(elementFadeId);
+--- a/artifacts/potify-high-life/src/ui/WorldPropPanel.tsx
++++ b/artifacts/potify-high-life/src/ui/WorldPropPanel.tsx
+@@ -4,6 +4,7 @@
+ import { GUILD_GATHERING_LINES,guildDone,guildDusk } from '@/game/guildArcs';
+ import { useG } from '@/game/runtime';
+ import { GuildStationActions } from './GuildArcs';
++import { EssencePanel } from './EssencePanel';
+ import { Sheet } from './common';
+ 
+ export function WorldPropPanel({id,text}:{id:WorldPropId;text:string}){
+@@ -26,6 +27,7 @@
+       <figcaption className="font-display text-lg">By the canal rail</figcaption>
+       {GUILD_GATHERING_LINES.map(([who,line])=><blockquote key={who} className="mt-2 text-sm"><strong>{who}:</strong> “{line}”</blockquote>)}
+     </figure>}
++    <EssencePanel station={id} key={id} />
+     {feedback&&<p role="status" className="mt-3 text-sm">{feedback}</p>}
+   </Sheet>;
+ }
+--- a/artifacts/potify-high-life/src/ui/Menus.tsx
++++ b/artifacts/potify-high-life/src/ui/Menus.tsx
+@@ -39,6 +39,8 @@
+ 
+ const seedName = (id: string | null) => SEEDS.find(s => s.id === id)?.name ?? 'Unknown';
+ const stageName = (g: number) => (g < 6 ? 'Seed' : g < 25 ? 'Sprout' : g < 60 ? 'Vegetative' : g < 100 ? 'Budding' : 'Ready to harvest');
++
++import { EssencePanel } from './EssencePanel';
+ 
+ export function Modals() {
+   const modal = useUI(s => s.modal);
+@@ -668,6 +670,7 @@
+         <p className="text-sm font-bold text-jade mt-0.5">{obj.location}</p>
+         <p className="text-sm mt-1">{obj.description}</p>
+       </div>
++      <EssencePanel mode="map" />
+       <GuildGuide/>
+       <houseWeek.Directory/>
+       <div className="grid md:grid-cols-[1.4fr_1fr] gap-4">
+--- a/artifacts/potify-high-life/src/ui/House.tsx
++++ b/artifacts/potify-high-life/src/ui/House.tsx
+@@ -1,3 +1,4 @@
++import { EssencePanel } from './EssencePanel';
+ import { houseStories } from '@/neighborhoodStories/bridge';
+ import rainTape from '@/assets/approved-audio/greenhouse-rain.wav';
+ import { GuildStationActions } from './GuildArcs';
+@@ -495,7 +496,7 @@
+       ) : room === 'lift' ? (
+         <Lift />
+       ) : room === 'album' ? (
+-        <Album />
++        <><Album /><EssencePanel mode="album" /></>
+       ) : room === 'festival' ? (
+         <Festival />
+       ) : room === 'doors' || room === 'town-board' ? (
+--- /dev/null
++++ b/artifacts/potify-high-life/src/game/gardenEssence.mjs
+@@ -0,0 +1,25 @@
++// Separate from Guild arcs, Tessa's mug, and Jax's tuning-fork errand.
++export const STEPS = [
++  { id:'deskBell', floor:1, place:'Floor 1 · Night desk bell', title:'The night desk lists a strange turn', action:'Read Tessa’s night log', speaker:'Tessa', line:'Eight past seven. People are sitting down all over the building. Clara says she feels too big for her own body. The lift operator says it happened with the lift parked. The only thing anyone agrees on is the name Garden Essence. Jun heard it too. Try the kettle on four.' },
++  { id:'supperKettle', floor:4, place:'Floor 4 · Supper kettle', title:'Check the kitchen’s story', action:'Read the kitchen’s account', speaker:'Jun', line:'I felt like a tomato in a hot bath. One second you’re holding it together, next second you’re soup and your jacket’s on a chair. Clara hadn’t touched the tea either. Somebody said Garden Essence, so I went looking for the record. The sleeve’s still by the stereo deck on twelve.' },
++  { id:'stereoDeck', floor:12, place:'Floor 12 · Stereo deck', title:'Follow the doubled note', action:'Read the Garden Essence cue sleeve', speaker:'Jax’s pencil note', line:'The sleeve says Garden Essence in Jax’s handwriting. But next to the mark for seven-oh-eight it says NOT PLAYED. Under the sleeve is a second slip with the same title, a roof stamp and a list of names. Jax will know what that stamp means. Look by his vise on eighteen.' },
++  { id:'benchVise', floor:18, place:'Floor 18 · Bench vise', title:'Work out why Garden Essence is written twice', action:'Compare the two Garden Essence labels', speaker:'Jax', line:'Two things, same name. One is the recording. The other is our roof’s new cannabis batch, the one we named after the song. Everyone on this sign-out sheet chose to try it at the roof tasting. But a list of names isn’t proof by itself. Ansel wrote both witness lists down on fifteen.',
++    choices:[{id:'tea',label:'Blame the tea',response:'Clara’s cup was still empty. Look at what’s stamped on the second slip.'},{id:'pitch',label:'Blame the recording',response:'The deck log says the reel never played. The second Garden Essence label is the one that matters.'},{id: 'batch',label:'Follow the rooftop batch stamp'}] },
++  { id:'hallBarometer', floor:15, place:'Floor 15 · Brass barometer', title:'Check the second witness', action:'Compare Ansel’s witness lists', speaker:'Ansel', line:'I split the pages in two. Everyone who felt dizzy tried our rooftop batch. The neighbors who skipped it felt fine, including the people next to the deck. Nobody heard the reel. Take both pages up to Rowan’s watering rack; he kept the original label in a dry tin there.' },
++  { id:'skyChime', floor:24, place:'Floor 24 · Wind chime and watering rack', title:'Match the roof label and set the batch aside', action:'Check the roof tin with Rowan', speaker:'Rowan', line:'Same roof stamp. It was our weed, not the tape. We’re setting the rest of that batch aside. Let’s get everybody back together by the commons thermos. I want to write down what happened, in our words, before the story gets bigger than the building.' },
++  { id:'commonsThermos', floor:21, place:'Floor 21 · Commons thermos', title:'Hear how the neighbors remember it', action:'Bring the neighbors together', speaker:'Tessa, Jun & Rowan', line:'Tessa: “Clara says she fits back in her sleeves.” Jun: “I can confirm I’m no longer soup.” Rowan takes the pen last: “Put the batch note in the log. Put the song on the deck. Let both keep their own names.” Take the signed sleeve down to twelve.' },
++  { id:'stereoDeck', floor:12, place:'Floor 12 · Stereo deck', title:'Put the clean Garden Essence master on the deck', action:'File the signed Garden Essence sleeve', speaker:'Jax', line:'Here it is, at last: Garden Essence, the recording. Not the rooftop batch. I’ve left the full song in the deck and a signed sleeve for your Household Album in 7B.' },
++];
++export const ESSENCE_DONE=STEPS.length;
++export function essenceStage(value) {
++  return Number.isInteger(value) && value>=0 && value<=ESSENCE_DONE ? value : 0;
++}
++export function essenceHere(s,station) {
++  const step=STEPS[essenceStage(s.essence)];
++  return s.started && s.story?.leaseRead && step?.id===station &&
++    s.position?.zone==='tower' && !s.position.home && s.position.floor===step.floor ? step : null;
++}
++export function advanceEssence(s,station,choice) {
++  const step=essenceHere(s,station);
++  return step && (!step.choices || choice=== 'batch') ? essenceStage(s.essence)+1 : null;
++}
+--- /dev/null
++++ b/artifacts/potify-high-life/src/game/gardenEssence.d.mts
+@@ -0,0 +1,8 @@
++import type { GameState } from './store.ts';
++type Choice = {id:string;label:string;response?:string};
++type Step = {id:string;floor:number;place:string;title:string;action:string;speaker:string;line:string;choices?:Choice[]};
++export const STEPS: readonly Step[];
++export const ESSENCE_DONE: number;
++export function essenceStage(value:unknown):number;
++export function essenceHere(state:GameState,station?:string):Step|null;
++export function advanceEssence(state:GameState,station:string,choice?:string):number|null;
+--- /dev/null
++++ b/artifacts/potify-high-life/src/ui/essencePanel.d.mts
+@@ -0,0 +1,10 @@
++import type * as ReactAPI from 'react';
++import type { GameState, game as gameApi } from '../game/store.ts';
++export type EssencePanelProps = {station?:string;mode?:'map'|'album'|'prop'};
++export function createEssencePanel(
++  react:typeof ReactAPI,
++  useG:<T>(selector:(state:GameState)=>T)=>T,
++  game:Pick<typeof gameApi,'getState'|'progressEssence'>,
++  setMusicHold:(hold:boolean)=>void,
++  songUrl:string,
++):ReactAPI.ComponentType<EssencePanelProps>;
+--- /dev/null
++++ b/artifacts/potify-high-life/src/ui/EssencePanel.tsx
+@@ -0,0 +1,7 @@
++import * as React from 'react';
++import { useG } from '@/game/runtime';
++import { game } from '@/game/store';
++import { setEssenceMusicHold } from '@/game/audio';
++import { createEssencePanel } from './essencePanel.mjs';
++import songUrl from '../assets/garden-essence.m4a?url';
++export const EssencePanel = createEssencePanel(React,useG,game,setEssenceMusicHold,songUrl);
+--- /dev/null
++++ b/artifacts/potify-high-life/src/ui/essencePanel.mjs
+@@ -0,0 +1,74 @@
++import { ESSENCE_DONE, STEPS, essenceStage, essenceHere } from '../game/gardenEssence.mjs';
++
++// Factory keeps the same implementation viable in source builds and the current
++// Dawn package, which has narrow release-only additions not present in a rebuild.
++export function createEssencePanel(React,useG,game,setMusicHold,songUrl) {
++  const {createElement:h,useState,useRef,useEffect}=React;
++  const button='chunk bg-butter min-h-11 px-4 py-2 text-left';
++  const panel='mt-3 mb-3 rounded-xl border border-[#9a855c] bg-[#f5ecd6] p-3 text-sm leading-relaxed';
++  const btn=(label,onClick,props={})=>h('button',{type:'button',className:button,onClick,...props},label);
++  function Player({blocked}) {
++    const ref=useRef(null);
++    const [opened,setOpened]=useState(false);
++    const [status,setStatus]=useState('');
++    const onSafePlay=()=>{ 
++      const s=game.getState();
++      if(s.settings.muted || !s.settings.music || document.hidden || s.position.zone!=='tower' || s.position.floor!==12 || s.position.home){
++        ref.current?.pause();return;
++      }
++      setMusicHold(true);
++    };
++    useEffect(()=>{
++      const audio=ref.current;
++      const stopIfHidden=()=>{if(document.hidden)audio?.pause();};
++      const stop=()=>audio?.pause();
++      document.addEventListener('visibilitychange',stopIfHidden);
++      window.addEventListener('pagehide',stop);
++      return ()=>{document.removeEventListener('visibilitychange',stopIfHidden);window.removeEventListener('pagehide',stop);stop();setMusicHold(false);};
++    },[]);
++    useEffect(()=>{if(blocked){ref.current?.pause();setMusicHold(false);}},[blocked]);
++    const play=()=>{
++      if(blocked || !ref.current)return;
++      setOpened(true);
++      setStatus('');
++      setMusicHold(true);
++      ref.current.play().catch(()=>{setMusicHold(false);setStatus('Playback didn’t start. Tap play again. The sleeve is still readable here.');});
++    };
++    return h('div',{className:'mt-2'},
++      h('p',null,blocked?'Enable Music and turn off Mute in Settings to hear the recording.':'Full recording · 3:20. Leave the deck to stop playback.'),
++      !opened&&!blocked&&btn('Play Garden Essence',play,{'data-testid':'essence-play'}),
++      h('audio',{ref,controls:opened&&!blocked,hidden:!opened||blocked,preload:'none',src:songUrl,style:{width:'100%',marginTop:8},'aria-label':'Garden Essence recording','data-testid':'essence-audio',
++        onPlay:onSafePlay,onPause:()=>setMusicHold(false),onEnded:()=>setMusicHold(false),onError:()=>{setMusicHold(false);setStatus('The recording couldn’t be loaded. You can retry the deck and read the signed sleeve.');}}),
++      status&&h('p',{role:'status'},status));
++  }
++  return function EssencePanel({station,mode='prop'}) {
++    const stage=useG(s=>essenceStage(s.essence));
++    const step=useG(s=>mode==='prop'?essenceHere(s,station):null);
++    const location=useG(s=>[s.position.zone,s.position.floor,s.position.home??null]);
++    const blocked=useG(s=>s.settings.muted || !s.settings.music);
++    const leaseRead=useG(s=>s.story.leaseRead);
++    const [feedback,setFeedback]=useState(null);
++    if(mode==='map')return leaseRead?h('section',{className:panel,'data-testid':'essence-map'},
++      h('h3',{className:'font-display text-lg'},'The Night the Tower Turned'),
++      stage===ESSENCE_DONE?h('p',null,'Complete · Garden Essence can be played on Floor 12. The signed sleeve is in the 7B Household Album.'):
++      h('div',null,h('p',{className:'font-bold'},STEPS[stage].title),h('p',null,STEPS[stage].place),
++        h('p',{className:'mt-1'},stage===0?'Optional house mystery. Start at Tessa’s bell.':stage+' of '+ESSENCE_DONE+' clues resolved.'))):null;
++    if(mode==='album')return stage===ESSENCE_DONE?h('section',{className:panel,'data-testid':'essence-album'},h('h3',{className:'font-display text-lg'},'The Night the Tower Turned'),h('p',null,'Signed Garden Essence sleeve: “Put the batch note in the log. Put the song on the deck.” · Tessa, Jun, Jax, Ansel & Rowan. Listen on Floor 12.')):null;
++    const playHere=stage===ESSENCE_DONE && station==='stereoDeck' && location[0]==='tower' && location[1]===12 && !location[2];
++    if(!step&&!feedback&&!playHere)return null;
++    const act=(choice)=>{
++      const wrong=step?.choices?.find(x=>x.id===choice&&x.response);
++      if(wrong){setFeedback({id:station,speaker:'Field note',line:wrong.response});return;}
++      if(game.progressEssence(station,choice))setFeedback({id:station,speaker:step.speaker,line:step.line,
++        next:STEPS[essenceStage(game.getState().essence)]?.place});
++    };
++    return h('section',{className:panel,'data-testid':'essence-story'},
++      h('h3',{className:'font-display text-lg'},playHere?'Garden Essence · signed master':'The Night the Tower Turned'),
++      (step?.choices ? h('div',null,h('p',null,'The reel never played. There are two labels with the same name. Which clue should Jax follow?'),
++        h('div',{className:'grid gap-2 mt-2'},step.choices.map(c=>btn(c.label,()=>act(c.id),{key:c.id,'data-testid':'essence-choice-'+c.id})))) :
++      step ? btn(step.action,()=>act(undefined),{'data-testid':'essence-step'}) : null),
++      feedback?.id===station&&h('div',{role:'status','data-testid':'essence-feedback',className:'mt-2'},h('p',null,h('strong',null,feedback.speaker+': '),feedback.line),
++        feedback.next&&h('p',{className:'font-bold mt-1'},'Next: '+feedback.next)),
++      playHere&&h(Player,{blocked}));
++  };
++}
+--- /dev/null
++++ b/artifacts/potify-high-life/src/game/tests/gardenEssence.test.mjs
+@@ -0,0 +1,67 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import React from 'react';
++import {renderToStaticMarkup} from 'react-dom/server';
++import {STEPS,essenceHere,essenceStage} from '../gardenEssence.mjs';
++import {WORLD_PROPS} from '../worldProps.ts';
++import {createEssencePanel} from '../../ui/essencePanel.mjs';
++
++const key='potify-wonderful-high-life-v1';
++const storage=new Map;
++globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
++globalThis.window={addEventListener(){}};
++globalThis.document={addEventListener(){},visibilityState:'visible'};
++const legacy=JSON.parse(readFileSync(new URL('./fixtures/garden-essence-legacy.json',import.meta.url),'utf8'));
++function at(floor){return {zone:'tower',floor,x:-1,z:-2};}
++test('all eight chapters are connected to existing floor props, with no quest added to camera/HUD',()=>{
++  assert.deepEqual(STEPS.map(s=>s.floor),[1,4,12,18,15,24,21,12]);
++  assert.ok(STEPS.every(s=>WORLD_PROPS[s.id].floor===s.floor));
++  assert.deepEqual([null,undefined,false,'8',8.4,9,-1].map(essenceStage),[0,0,0,0,0,0,0]);
++});
++test('legacy → real store route → deduction → one reward → reload → reset, with existing quest data intact',async()=>{
++  storage.set(key,JSON.stringify({...legacy,position:at(1),errands:{fork:'complete'}}));
++  let {game}=await import('../store.ts?essence-legacy');
++  const sample=game.getState(), layers=['quest','story','guild','errands','life','money','supplies','friendship'];
++  assert.equal(sample.essence,0);
++  assert.equal(game.progressEssence('stereoDeck'),false);
++  assert.equal(game.progressEssence('deskBell'),true);
++  assert.equal(game.progressEssence('deskBell'),false);
++  for(const step of STEPS.slice(1)){
++    game.setPosition(at(step.floor));
++    if(step.choices){
++      assert.equal(game.progressEssence(step.id,'tea'),false);
++      assert.equal(game.progressEssence(step.id,'pitch'),false);
++      assert.equal(game.progressEssence(step.id),false);
++      game.save();
++      ({game}=await import('../store.ts?essence-reload-mid'));
++      assert.equal(game.getState().essence,3);
++    }
++    assert.ok(game.progressEssence(step.id,step.choices?'batch':undefined),step.id);
++  }
++  assert.equal(game.getState().essence,8);
++  assert.equal(game.progressEssence('stereoDeck'),false);
++  assert.equal(JSON.parse(storage.get(key)).essence,8);
++  ({game}=await import('../store.ts?essence-reload-done'));
++  assert.equal(game.getState().essence,8);
++  for(const layer of layers)assert.deepEqual(game.getState()[layer],sample[layer],layer);
++  assert.equal(game.reset().ok,true);
++  assert.equal(essenceStage(game.getState().essence),0);
++});
++test('UI gives the correct prompts with no playable track before reward or unlock text after reset',()=>{
++  let state={started:true,story:{leaseRead:true},position:at(1),settings:{music:true,muted:false}};
++  const Panel=createEssencePanel(React,fn=>fn(state),{getState:()=>state},()=>{},'/song.m4a');
++  const render=(p)=>renderToStaticMarkup(React.createElement(Panel,p));
++  assert.match(render({station:'deskBell'}),/night log/);
++  assert.equal(render({station:'stereoDeck'}),'');
++  state={...state,essence:3,position:at(18)};
++  assert.match(render({station:'benchVise'}),/rooftop batch stamp/i);
++  assert.match(render({mode:'map'}),/Floor 18/);
++  state={...state,essence:8,position:at(12)};
++  assert.match(render({station:'stereoDeck'}),/Play Garden Essence/);
++  assert.match(render({mode:'album'}),/Signed Garden Essence sleeve/);
++  state.settings.muted=true;
++  assert.doesNotMatch(render({station:'stereoDeck'}),/essence-play/);
++  state.story.leaseRead=false;state.essence=0;
++  assert.equal(essenceHere(state,'deskBell'),null);assert.equal(render({mode:'map'}),'');
++});
+--- /dev/null
++++ b/artifacts/potify-high-life/src/game/tests/fixtures/garden-essence-legacy.json
+@@ -0,0 +1 @@
++{"version":1,"started":true,"acknowledged":true,"hairStyle":"sweep","wearsCap":true,"name":"Mara Glass","shirt":"#ebe2e6","skin":"#d9a67d","day":1,"minute":480,"elapsed":0,"money":35,"seeds":{"sunhaze":2,"moonmint":0,"amber":0},"supplies":1,"harvest":[],"plots":[{"id":0,"strain":null,"growth":0,"water":0,"health":50,"fed":false},{"id":1,"strain":null,"growth":0,"water":0,"health":50,"fed":false},{"id":2,"strain":null,"growth":0,"water":0,"health":50,"fed":false},{"id":3,"strain":null,"growth":0,"water":0,"health":50,"fed":false},{"id":4,"strain":null,"growth":0,"water":0,"health":50,"fed":false},{"id":5,"strain":null,"growth":0,"water":0,"health":50,"fed":false}],"upgrades":[],"friendship":{"mira":0,"moss":0,"jun":0},"lastTalkDay":{},"quest":{"met":false,"bought":false,"planted":false,"watered":false,"harvested":false,"sold":false,"upgraded":false,"rewarded":false},"projects":[],"crate":null,"deliveries":0,"warehouse":{"leased":false,"lastDispatchDay":0},"story":{"leaseRead":true,"lead":null,"filed":false,"tasks":{"latch":"available","signal":"available","ledger":"available"}},"life":{"visits":{"tessa":0,"jax":0,"rowan":0},"lastVisit":{"tessa":0,"jax":0,"rowan":0},"partner":null,"partneredDay":0,"child":null,"commons":null,"seedSeason":-1,"archiveOpen":false,"moments":{},"festivals":{}},"roots":{"log":false,"commons":null,"page":false,"shelfCycle":-1},"friendGifts":{},"guestFriends":{},"position":{"x":-3.8,"z":-1.05,"zone":"tower","floor":18},"settings":{"muted":false,"music":false,"camera":2,"quality":"high","showHud":false},"savedAt":1795885435924,"saveError":null,"totalSold":0}
