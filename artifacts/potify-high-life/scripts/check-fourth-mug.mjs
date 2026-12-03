@@ -78,6 +78,7 @@ try {
       await continueAt(page, { zone: 'town', x: 92, z: -7.3 });
       await action.filter({ hasText: 'Green Exchange' }).tap();
       await page.getByTestId('build-cart').tap();
+      await page.getByTestId('confirm-roof-job').tap();
       await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).projects[0] === 'cart', SAVE_KEY);
     }
     await continueAt(page, bed);
