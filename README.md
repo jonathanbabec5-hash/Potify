@@ -1,12 +1,12 @@
 # POTIFY City · A Wonderful High Life
 
-## Play Canopy House
+## Find your way in
+
+### Play Canopy House
 
 [Play Canopy House in your browser](https://potify-canopy-house.wile-e-coyot.chatgpt.site/). Start in Apartment 7B and read the lease. Can you find your first rooftop job without a guide?
 
 [Leave a playtest note](https://github.com/jonathanbabec5-hash/Potify/issues/new?title=Canopy%20House%20playtest&body=Device%20and%20browser%20(optional)%3A%0ALast%20place%20or%20prompt%20I%20reached%3A%0AI%20found%20the%20first%20rooftop%20job%3A%20yes%20%2F%20no%0AOne%20thing%20that%20was%20clear%20or%20confusing%3A) with the last room or prompt you reached. Your note will be public when you submit it.
-
-## Find your way in
 
 | If you are… | Start here | Try this |
 | --- | --- | --- |
