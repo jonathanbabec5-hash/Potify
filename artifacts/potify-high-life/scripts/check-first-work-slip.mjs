@@ -45,8 +45,17 @@ try {
     assert.equal(await slip.count(), 0);
     assert.equal(await page.getByTestId('build-' + first).isDisabled(), true);
     await page.getByTestId('button-sell-all').tap();
+    const afterSale = await saved(page);
     assert.equal(await slip.count(), 0);
-    await page.getByTestId('build-' + first).tap();
+    const chooseFirst = page.getByTestId('build-' + first);
+    const confirmJob = page.getByTestId('confirm-roof-job');
+    await chooseFirst.tap();
+    await page.getByTestId('cancel-roof-job').tap();
+    const cancelled = await saved(page);
+    assert.deepEqual(cancelled.projects, []);
+    assert.equal(cancelled.money, afterSale.money);
+    await chooseFirst.tap();
+    await confirmJob.tap();
     await slip.locator('summary').tap();
     const order = PROJECTS[first];
     assert.equal(await slip.locator('blockquote').innerText(), order.pencilNote);
@@ -56,6 +65,8 @@ try {
     assert.equal((await saved(page)).money, balance);
     const second = first === 'cart' ? 'glasshouse' : 'cart';
     await page.getByTestId('build-' + second).tap();
+    assert.deepEqual((await saved(page)).projects, [first]);
+    await confirmJob.tap();
     assert.deepEqual((await saved(page)).projects, [first, second]);
     await page.reload();
     await page.getByTestId('button-continue').tap();

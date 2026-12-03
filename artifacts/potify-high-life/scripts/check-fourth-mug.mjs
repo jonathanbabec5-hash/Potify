@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { game, SAVE_KEY, validateSave } from '../src/game/store.ts';
 import { MUG_SCENE } from '../src/game/fourthMug.ts';
 
@@ -13,7 +12,8 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE,
   args: JSON.parse(process.env.CHROMIUM_ARGS || '[]'),
 });
-const url = pathToFileURL(resolve(process.argv[2] || 'dist/offline/POTIFY-A-Wonderful-High-Life.html')).href;
+const offlineFile = resolve(process.argv[2] || 'dist/offline/POTIFY-A-Wonderful-High-Life.html');
+const url = 'http://canopy.test/';
 const table = { zone: 'tower', floor: 4, x: -4.30, z: 2.68 };
 const gathering = { zone: 'tower', floor: 4, x: -2, z: 1.2 };
 const bed = { zone: 'tower', floor: 7, x: -7.15, z: -3.45 };
@@ -42,11 +42,17 @@ try {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, offline: true,
     });
+    // Give the unchanged offline build a stable origin across reloads. Storage for
+    // file: URLs can disappear on navigation, silently resetting a supper fixture.
+    await context.route(url, route => route.fulfill({ path: offlineFile, contentType: 'text/html' }));
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(({ key, initial }) => {
       const stored = localStorage.getItem(key);
-      const next = stored === null ? initial : JSON.parse(stored);
+      const firstLoad = sessionStorage.getItem('mug-fixture-started') === null;
+      if (!firstLoad && stored === null) throw new Error('The resident save disappeared on reload');
+      const next = firstLoad ? initial : JSON.parse(stored);
+      sessionStorage.setItem('mug-fixture-started', 'yes');
       const position = sessionStorage.getItem('test-position');
       if (position) next.position = JSON.parse(position);
       sessionStorage.removeItem('test-position');
@@ -78,6 +84,7 @@ try {
       await continueAt(page, { zone: 'town', x: 92, z: -7.3 });
       await action.filter({ hasText: 'Green Exchange' }).tap();
       await page.getByTestId('build-cart').tap();
+      await page.getByTestId('confirm-roof-job').tap();
       await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).projects[0] === 'cart', SAVE_KEY);
     }
     await continueAt(page, bed);
