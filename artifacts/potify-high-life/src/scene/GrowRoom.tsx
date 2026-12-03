@@ -24,7 +24,7 @@ function GrowTray({ x, count }: { x:number; count:number }) {
 }
 export function GrowRoom({ glazing }: { glazing:boolean }) {
   return <>
-    <SolidSurfaces>
+    <SolidSurfaces revision={String(glazing)}>
       <SurfaceBlock at={[7,0.6,-8.94]} size={[8.0,1.2,0.3]} finish="brick" color="#d6c0a2" tile={1.7}/>
       {[4.48,10.02].map((x,i)=><SurfaceBlock key={x} at={[x,1.88,-8.95]} size={[i?1.8:2.6,1.39,0.31]} finish="brick" color="#d5c2a3" tile={1.7}/>)}
       <SurfaceBlock at={[7.36,1.23,-8.71]} size={[3.5,0.1,0.44]} finish="cedar"/>

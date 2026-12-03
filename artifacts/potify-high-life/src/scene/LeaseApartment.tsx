@@ -15,7 +15,7 @@ function Frame({ at, size, color = '#39453e' }: { at: Vec3; size: Vec3; color?: 
 }
 
 export function LoftWindows({ apartment }: { apartment: boolean }) {
-  return <SolidSurfaces>
+  return <SolidSurfaces revision={String(apartment)}>
     <SurfaceBlock at={[-3.04,0.57,-5.76]} size={[11.45,1.14,0.4]} finish="brick" tile={1.98}/>
     <SurfaceBlock at={[-3.04,3.0,-5.76]} size={[11.45,0.55,0.4]} finish="brick" tile={1.98}/>
     {[-8.59,-5.83,-2.01,0.24,2.53].map(x => <SurfaceBlock key={x} at={[x,1.93,-5.76]}
