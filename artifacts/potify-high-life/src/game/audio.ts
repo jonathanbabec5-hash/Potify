@@ -1,3 +1,4 @@
+import { NativeSound, prefersNativeAudio } from './nativeSound';
 import recordingUrl from '../assets/the-soil-remembers-grow-room.mp3';
 import paperUrl from '../assets/lore/seed-and-signal/packet-unfold.wav';
 
@@ -6,9 +7,61 @@ export const RECORD_TITLE = 'The Soil Remembers (Grow Room Version)';
 let radio: HTMLAudioElement | null = null;
 let paper: HTMLAudioElement | null = null;
 let playingGame = false;
+let listeningToQuest = false;
+
+export function holdRadioForQuest(hold: boolean) {
+  if (listeningToQuest === hold) return;
+  listeningToQuest = hold;
+  syncRadio();
+}
 let playPending = false;
 let musicBus: GainNode | null = null;
-const RADIO_LEVEL = 0.48;
+const RADIO_LEVEL = 0.24;
+const cues = {
+  carpet: ['footstep_carpet_000', 'footstep_carpet_001', 'footstep_carpet_003'],
+  wood: ['footstep_wood_000', 'footstep_wood_001', 'footstep_wood_002'],
+  concrete: ['footstep_concrete_000', 'footstep_concrete_001', 'footstep_concrete_002'],
+  door: ['doorOpen_1'],
+  closing: ['doorClose_1'],
+  latch: ['metalLatch'],
+  workbench: ['workbench-metal'],
+};
+const soundUrls = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../assets/native-audio/*.mp3', { eager: true, query: '?url', import: 'default' }))
+    .map(([path, url]) => [path.split('/').at(-1)!.replace(/\.mp3$/, ''), url]),
+);
+let steps: NativeSound | undefined;
+let world: NativeSound | undefined;
+let primed = false;
+
+function stopEffects() {
+  steps?.stop();
+  world?.stop();
+}
+function primeEffects() {
+  steps ??= new NativeSound(soundUrls);
+  world ??= new NativeSound(soundUrls);
+  if (primed || !prefersNativeAudio(navigator)) return;
+  primed = true;
+  void Promise.all([
+    steps.play(['unlock-silence'], 'unlock'),
+    world.play(['unlock-silence'], 'unlock'),
+  ]).then(results => { if (results.includes(false)) primed = false; });
+}
+function sceneCue(cue: keyof typeof cues, fallback: () => void, footsteps = false) {
+  if (muted || document.hidden) return;
+  const sound = footsteps ? steps : world;
+  if (!sound) { fallback(); return; }
+  void sound.play(cues[cue], cue, footsteps ? 0.94 + Math.random() * 0.12 : 1, () => {
+    if (!muted && !document.hidden) fallback();
+  });
+}
+
+export function testSoundEffects() {
+  unlockAudio();
+  return muted || !world ? Promise.resolve(false) : world.play(cues.workbench, 'workbench');
+}
+
 let openingRamp = 0;
 let rampOnNextPlayback = false;
 let elementFadeId = 0;
@@ -41,6 +94,7 @@ let muted = false;
 let musicOn = true;
 export function unlockAudio() {
   try {
+    if (!muted && !document.hidden) primeEffects();
     if (!ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) { syncRadio(); return; }
@@ -61,7 +115,7 @@ export function unlockAudio() {
 }
 
 function syncRadio() {
-  if (!playingGame || muted || !musicOn || document.hidden) {
+  if (listeningToQuest || !playingGame || muted || !musicOn || document.hidden) {
     radio?.pause();
     return;
   }
@@ -78,7 +132,12 @@ function syncRadio() {
       musicBus.connect(master);
       radio.volume = 1;
     }
-    document.addEventListener('visibilitychange', syncRadio);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { paper?.pause(); stopEffects(); }
+      syncRadio();
+    });
+    window.addEventListener('pagehide', () => { radio?.pause(); paper?.pause(); stopEffects(); });
+    window.addEventListener('pageshow', syncRadio);
   }
   if (radio.paused && !playPending) {
     playPending = true;
@@ -90,7 +149,7 @@ export function configureAudio(opts: { muted: boolean; music: boolean }, inGame:
   muted = opts.muted;
   musicOn = opts.music;
   playingGame = inGame;
-  if (muted || !inGame) paper?.pause();
+  if (muted || !inGame) { paper?.pause(); stopEffects(); }
   if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 0.7, ctx.currentTime, 0.1);
   syncRadio();
 }
@@ -231,7 +290,8 @@ function noise(dur: number, vol: number, freq: number, delay = 0) {
 export const sfx = {
   murmur,
   unfoldPacket,
-  step: () => noise(0.06, 0.18, 900 + Math.random() * 500),
+  step: (surface: 'carpet' | 'wood' | 'concrete' = 'concrete') =>
+    sceneCue(surface, () => noise(0.06, 0.18, 900 + Math.random() * 500), true),
   open: () => { tone(520, 0.09, 'square', 0.05); tone(780, 0.12, 'triangle', 0.08, undefined, 0.05); },
   close: () => tone(600, 0.1, 'triangle', 0.07, 380),
   click: () => tone(880, 0.05, 'square', 0.04),
@@ -241,7 +301,11 @@ export const sfx = {
   feed: () => { noise(0.25, 0.35, 260); tone(262, 0.2, 'triangle', 0.1, 392, 0.1); },
   harvest: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, 'triangle', 0.12, undefined, i * 0.07)),
   coin: () => { tone(988, 0.08, 'square', 0.06); tone(1318, 0.25, 'square', 0.06, undefined, 0.07); },
-  door: () => { noise(0.3, 0.25, 180); tone(150, 0.25, 'sine', 0.15, 90); },
+  door: (closing = false) => sceneCue(closing ? 'closing' : 'door', () => {
+    noise(0.3, 0.25, 180); tone(150, 0.25, 'sine', 0.15, 90);
+  }),
+  latch: () => sceneCue('latch', () => noise(0.12, 0.12, 550)),
+  build: () => sceneCue('workbench', () => noise(0.13, 0.14, 470)),
   talk: () => [440, 554, 494].forEach((f, i) => tone(f, 0.07, 'square', 0.04, undefined, i * 0.06)),
   sleep: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.5, 'sine', 0.1, undefined, i * 0.22)),
   upgrade: () => [392, 494, 587, 784, 988].forEach((f, i) => tone(f, 0.18, 'triangle', 0.1, undefined, i * 0.06)),

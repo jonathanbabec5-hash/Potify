@@ -1,3 +1,4 @@
+import { WorldPropMeshes } from './WorldPropMeshes';
 import { LeaseApartment, LoftWindows, WindowLight } from './LeaseApartment';
 import { apartmentDaylight } from './apartmentLighting';
 import { SurfaceBlock } from './Surfaces';
@@ -11,7 +12,7 @@ import { PEOPLE, NEIGHBORS, STOREY, STAIR_START, TURN, floorName, houseDate, chi
 import { residentX } from '@/game/house';
 import { hasFourthMugSupper, type MugChoice } from '@/game/fourthMug';
 import { hasLandingBoard } from '@/game/notices';
-import { personFloor } from '@/game/towerWorld';
+import { DOOR_X, personFloor } from '@/game/towerWorld';
 import { mat, signTex, windowMat } from './materials';
 import { Character } from './Character';
 import { CanalSkyline } from './CanalSkyline';
@@ -150,7 +151,7 @@ function Stairwell() {
 function Doors({ floor }: { floor: number }) {
   return (
     <>
-      {[-6.7, -3.6, -0.6].map((x, i) => (
+      {DOOR_X.map((x, i) => (
         <group key={x} position={[x, 0, -5.4]}>
           <Box at={[0, 1.2, 0]} size={[1.65, 2.4, 0.18]} color={['#76674e', '#586e62', '#786456'][i]} />
           <Sign text={floor + String.fromCharCode(65 + i)} x={0} y={1.8} z={0.105} w={0.7} h={0.34} />
@@ -478,6 +479,7 @@ export function Tower() {
             </mesh>
           ))}
         <Room floor={floor} archive={life.archiveOpen} />
+        <WorldPropMeshes floor={floor} />
         {floor === 1 || floor === 24 ? (
           <group position={[-6, 0, 5.25]}>
             <Box at={[-1.25, 1.28, 0]} size={[0.15, 2.56, 0.22]} color="#536252" />

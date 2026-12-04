@@ -1,3 +1,4 @@
+import { houseWeek } from '@/houseWeek/bridge';
 import { followWalking } from '@/game/walkCamera';
 import { DistantSky } from './DistantSky';
 import { Performance } from './Performance';
@@ -7,22 +8,13 @@ import { STOREY } from '@/game/house';
 import { ROOF_BOUNDS } from '@/game/world';
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { KeyboardControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { game } from '@/game/store';
 import { camCtl, fx, player, ui, useG, useUI } from '@/game/runtime';
 import { lampMat, windowMat } from '@/scene/materials';
 import { Rooftop } from '@/scene/Rooftop';
 import { Town } from '@/scene/Town';
-import { NPCs, Player, PromptMarker, type Ctl } from '@/scene/Actors';
-
-const KEYMAP: { name: Ctl; keys: string[] }[] = [
-  { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
-  { name: 'back', keys: ['ArrowDown', 'KeyS'] },
-  { name: 'left', keys: ['ArrowLeft', 'KeyA'] },
-  { name: 'right', keys: ['ArrowRight', 'KeyD'] },
-  { name: 'run', keys: ['ShiftLeft', 'ShiftRight'] },
-];
+import { NPCs, Player, PromptMarker } from '@/scene/Actors';
 
 export const CAMERA_PRESETS = [
   { name: 'Shoulder', d: 3.6, h: 2.45 },
@@ -65,7 +57,7 @@ function Atmosphere({ shadows }: { shadows: boolean }) {
   useFrame(() => {
     const m = game.getState().minute % 1440;
     skyAt(m, col);
-    (scene.background as THREE.Color).copy(col);
+    if (scene.background instanceof THREE.Color) scene.background.copy(col);
     scene.fog?.color.copy(col);
     const ang = ((m - 360) / 1440) * Math.PI * 2; // sunrise 6:00
     const el = Math.sin(ang);
@@ -79,7 +71,7 @@ function Atmosphere({ shadows }: { shadows: boolean }) {
       sun.current.position.set(tx + sx, ty + sy, tz - 18);
       sun.current.target.position.set(tx, ty, tz);
       if (mobile && shadows) {
-        const stamp = u.area + '/' + u.floor + '/' + u.zone + '/' + Math.floor(m / 3);
+        const stamp = u.area + '/' + u.floor + '/' + u.zone + '/' + Math.floor(m / 15);
         if (shadowStamp.current !== stamp) { gl.shadowMap.needsUpdate = true; shadowStamp.current = stamp; }
       }
       sun.current.target.updateMatrixWorld();
@@ -115,7 +107,7 @@ function CameraRig() {
     let id: number | null = null, x = 0, y = 0;
     const down = (e: PointerEvent) => {
       const state = ui.get();
-      if (!state.inGame || state.opening || state.modal || id !== null || e.button !== 0) return;
+      if (!state.inGame || state.opening || state.modal || state.fading || state.glLost || id !== null || e.button !== 0) return;
       id = e.pointerId; x = e.clientX; y = e.clientY;
       camCtl.dragging = true;
       canvas.setPointerCapture(id);
@@ -129,7 +121,19 @@ function CameraRig() {
       }
       x = e.clientX; y = e.clientY;
     };
-    const release = (e: PointerEvent) => { if (id === e.pointerId) { id = null; camCtl.dragging = false; } };
+    const cancel = () => {
+      const previous = id;
+      id = null;
+      camCtl.dragging = false;
+      if (previous !== null && canvas.hasPointerCapture(previous)) canvas.releasePointerCapture(previous);
+    };
+    const release = (e: PointerEvent) => { if (id === e.pointerId) cancel(); };
+    const unsubscribe = ui.subscribe(() => {
+      const state = ui.get();
+      if (id !== null && (!state.inGame || state.modal || state.fading || state.opening || state.glLost)) cancel();
+    });
+    window.addEventListener('blur', cancel);
+    document.addEventListener('visibilitychange', cancel);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('lostpointercapture', release);
@@ -141,7 +145,10 @@ function CameraRig() {
       canvas.removeEventListener('lostpointercapture', release);
       canvas.removeEventListener('pointerup', release);
       canvas.removeEventListener('pointercancel', release);
-      if(id!==null) camCtl.dragging=false;
+      window.removeEventListener('blur', cancel);
+      document.removeEventListener('visibilitychange', cancel);
+      unsubscribe();
+      cancel();
     };
   }, [canvas]);
   useFrame((st, raw) => {
@@ -194,7 +201,7 @@ function GameLoop() {
   useFrame((_, raw) => {
     if (!first.current) { first.current = true; ui.set({ ready: true }); }
     const u = ui.get();
-    if (u.inGame && !u.opening && !u.modal && !u.fading && !document.hidden) game.tick(Math.min(raw, 0.1));
+    if (u.inGame && !u.opening && !u.modal && !u.fading && !u.glLost && !document.hidden) game.tick(Math.min(raw, 0.1));
   });
   return null;
 }
@@ -244,8 +251,9 @@ function World({ shadows }: { shadows: boolean }) {
       <DistantSky />
       <Atmosphere shadows={shadows} />
       {area === 'tower' ? <Tower /> : area === 'roof' ? <Rooftop /> : <Town />}
+      <houseWeek.People />
       <Player />
-      <NPCs />
+      {area !== 'tower' && <NPCs />}
       <PromptMarker />
       <FX />
       <CameraRig />
@@ -264,7 +272,9 @@ class CanvasBoundary extends Component<{ children: ReactNode; onError: () => voi
 export function hasWebGL() {
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    const context = c.getContext('webgl2');
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+    return context !== null;
   } catch { return false; }
 }
 
@@ -276,7 +286,6 @@ export default function GameCanvas({ onCrash }: { onCrash: () => void }) {
   const shadows = quality === 'high';
   return (
     <CanvasBoundary onError={onCrash}>
-      <KeyboardControls map={KEYMAP}>
         <Canvas
           key={quality}
           shadows={shadows}
@@ -295,7 +304,6 @@ export default function GameCanvas({ onCrash }: { onCrash: () => void }) {
             <Performance mobile={mobile} ceiling={maxDpr} />
           </Suspense>
         </Canvas>
-      </KeyboardControls>
     </CanvasBoundary>
   );
 }

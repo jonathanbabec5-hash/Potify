@@ -1,3 +1,5 @@
+import { useUI } from '@/game/runtime';
+import { BankersLamp } from './BankersLamp';
 import { useEffect, useMemo } from 'react';
 import { DoubleSide, CanvasTexture } from 'three';
 import { RoundedBox } from '@react-three/drei';
@@ -72,6 +74,8 @@ export function WindowLight({ strength }: { strength: number }) {
 }
 
 export function LeaseApartment() {
+  const leaseOnDesk = useUI(s => !(s.modal?.type === 'story-page' && s.modal.fromDesk));
+  const lampLit = useUI(s => s.deskLampLit);
   const sprig = useMemo(()=>cropGeometry(2,'moonmint',false),[]);
   useEffect(() => () => sprig.dispose(), [sprig]);
   return <>
@@ -100,7 +104,8 @@ export function LeaseApartment() {
     <RoundedBox args={[2.29,0.27,1.49]} radius={0.10} smoothness={2} position={[-7.12,0.68,-4.77]}><meshStandardMaterial map={ticking()} roughness={1}/></RoundedBox>
     <RoundedBox args={[0.53,0.16,1.07]} radius={0.07} smoothness={2} position={[-7.94,0.865,-4.79]} rotation-y={-0.06} material={mat('#dcccae')}/>
     <PotPlush />
-    <mesh rotation-x={-Math.PI/2} rotation-z={-0.09} position={[-4.43,1.049,-4.61]}><planeGeometry args={[0.73,0.49]}/><meshLambertMaterial map={leasePaper()}/></mesh>
+    <BankersLamp lit={lampLit} />
+    <mesh visible={leaseOnDesk} rotation-x={-Math.PI/2} rotation-z={-0.09} position={[-4.43,1.049,-4.61]}><planeGeometry args={[0.73,0.49]}/><meshLambertMaterial map={leasePaper()}/></mesh>
     <mesh rotation-x={Math.PI/2} position={[-5.04,1.534,-4.91]}><circleGeometry args={[0.143,20]}/><meshBasicMaterial color="#ffdb93" side={DoubleSide}/></mesh>
     <mesh geometry={sprig} position={[-3.68,1.358,-5.05]} scale={0.76} material={foliage}/>
   </>;

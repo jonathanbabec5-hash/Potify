@@ -1,3 +1,9 @@
+# December 4, 2026 · Canopy House integration
+
+The main game now includes the First Light opening, all 24 landings, the first-harvest projects and their follow-ups, the seasonal calendar and the original neighborhood stories. The restored Dawn work adds weekly resident schedules, numbered doors, scheduled visits to ordinary households, service-room inspections and the tactile fixtures. Apartment 7B has the desk lease, banker’s lamp and pillow plush. The greenhouse has a usable latch, and the garden has the original rooftop companion.
+
+The tower’s optional mystery uses its original dialogue, recording and signed album sleeve. The Grow Room recording still plays on the radio, and the building uses the archived footsteps, door and workbench cues. The adaptive renderer targets 60 FPS. [Audio and asset sources](../artifacts/potify-high-life/src/assets/AUDIO-CREDITS.md)
+
 # November 27, 2026 · The Fold at Seed & Signal
 
 Mira keeps a sample Moonmint packet at the shop counter. You can inspect it during an ordinary visit, remember something about her work, and return on a later day. In Canopy House, the paper in Tessa’s sugar tin gives the same visit a meaning of its own.

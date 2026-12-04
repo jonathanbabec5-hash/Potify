@@ -1,3 +1,5 @@
+import { advanceEssence, essenceStage } from './gardenEssence.mjs';
+import { PROP_REACH, worldProp, type WorldPropId } from './worldProps.ts';
 import { HIGH_CAMERA } from './opening.ts';
 import { CAMPAIGN_SHIRT, CAMPAIGN_SKIN, ORIGINAL_LOOK, readHeadLook, type HeadLook } from './appearance.ts';
 import { isPacketClue, validPacketFold, type PacketClue, type PacketFoldMemory } from './packetFold.ts';
@@ -91,6 +93,7 @@ export interface GameState extends HeadLook {
   warehouse: { leased: boolean; lastDispatchDay: number };
   story: StoryProgress;
   packetFold?: PacketFoldMemory;
+  essence?: number;
   life: HouseLife;
   position: { x: number; z: number; zone: Zone; floor?: number };
   settings: Settings;
@@ -194,15 +197,17 @@ export function validateSave(value: unknown): value is SavedGame {
   return s.story === undefined || validateStory(s.story, s.quest.sold === true);
 }
 
+let knownSave: string | null = null;
+
 function load(): GameState {
   const initial = freshState();
   if (typeof window === 'undefined') return initial;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = knownSave = localStorage.getItem(SAVE_KEY);
     if (!raw) return initial;
     const parsed: unknown = JSON.parse(raw);
     if (!validateSave(parsed)) return { ...initial, saveError: 'Your saved game could not be read. It has not been overwritten. Reset from settings to start fresh.' };
-    return { ...parsed, ...readHeadLook(parsed), life: parsed.life ?? initial.life, warehouse: parsed.warehouse ?? initial.warehouse, projects: parsed.projects ?? [], deliveries: parsed.deliveries ?? 0, crate: parsed.crate ?? null, story: parsed.story ?? initial.story, saveError: null };
+    return { ...parsed, essence: essenceStage(parsed.essence), ...readHeadLook(parsed), life: parsed.life ?? initial.life, warehouse: parsed.warehouse ?? initial.warehouse, projects: parsed.projects ?? [], deliveries: parsed.deliveries ?? 0, crate: parsed.crate ?? null, story: parsed.story ?? initial.story, saveError: null };
   } catch {
     return { ...initial, saveError: 'Local save storage is unavailable or unreadable. Progress cannot be saved until browser storage is available.' };
   }
@@ -219,11 +224,42 @@ const cents = (n: number) => Math.round(n * 100) / 100;
 const clamp = (n: number, min = 0, max = 100) => Math.min(max, Math.max(min, n));
 const questWith = (key: keyof GameState['quest']) => ({ ...state.quest, [key]: true });
 
+// A fitting-room write may cross a play session, but a second play session
+// must never overwrite the first one's harvest, story progress or reset.
+function applyStudioWrite(current: string | null): boolean {
+  if (!current || !knownSave) return false;
+  try {
+    const incoming: unknown = JSON.parse(current);
+    const original: unknown = JSON.parse(knownSave);
+    if (!validateSave(incoming) || !validateSave(original)) return false;
+    const snapshot = ({ hairStyle: _hair, wearsCap: _cap, savedAt: _time, saveError: _error, ...progress }: SavedGame) => progress;
+    const before = snapshot(original);
+    const after = snapshot(incoming);
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof typeof before>;
+    for (const key of keys) {
+      if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) return false;
+    }
+    state = { ...state, ...readHeadLook(incoming) };
+    knownSave = current;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function persist(notify = true): boolean {
   if (saveLocked) return false;
   try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current !== knownSave && !applyStudioWrite(current)) {
+      saveLocked = true;
+      update({ ...state, saveError: 'Progress changed in another tab. Reload this tab to continue from the saved game.' });
+      return false;
+    }
     const savedAt = Date.now();
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, savedAt, saveError: null }));
+    const next = JSON.stringify({ ...state, savedAt, saveError: null });
+    localStorage.setItem(SAVE_KEY, next);
+    knownSave = next;
     state = { ...state, savedAt, saveError: null };
     if (notify) emit();
     sinceSave = 0;
@@ -250,7 +286,7 @@ export function formatTime(minute: number): string {
 export function objective(s: GameState) {
   if (s.position.zone === 'tower' && !s.quest.met) {
     const read = s.story.leaseRead;
-    return { title:read?'Meet Mira on the rooftop':'The key to 7B', description:read?'Walk to the lift at the east end of the hall and choose R for the rooftop beds.':'The paper on the table in Apartment 7B is your lease. Walk up and read it.', step:0,total:8 };
+    return { title:read?'Meet Mira on the rooftop':'The key to 7B', description:read?'Walk to the lift at the east end of the hall and choose R for the rooftop beds.':'The paper on the writing desk in Apartment 7B is your lease. Walk up and choose Pick up.', step:0,total:8 };
   }
   const steps = [
     { key: 'met', title: 'A rooftop welcome', description: 'Find Mira and say hello. Press E or the action button near a neighbor.' },
@@ -307,6 +343,16 @@ const NPC_DIALOGUE: Record<string, string[]> = {
 
 export const game = {
   getState: () => state,
+  progressEssence(id: WorldPropId, choice?: string): boolean {
+    if (saveLocked) return false;
+    const prop = worldProp(id);
+    const { x, z } = state.position;
+    if (Math.hypot(x - prop.x, z - prop.z) >= PROP_REACH) return false;
+    const next = advanceEssence(state, id, choice);
+    if (next === null) return false;
+    commit({ ...state, essence: next });
+    return true;
+  },
   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   start(avatar: AvatarEdit = {}): string {
     if (saveLocked) return state.saveError ?? 'Resolve the save error before starting.';
@@ -556,10 +602,20 @@ export const game = {
   saveStudioLook(look: HeadLook): { ok: boolean; message: string } {
     // The fitting room can remain open while a second tab advances the game.
     const latest = load();
-    const blocked = latest.saveError ?? (saveLocked ? state.saveError ?? 'Saving is unavailable.' : null);
-    if (blocked) return { ok: false, message: blocked };
-    commit({ ...latest, ...readHeadLook(look, latest) });
-    return { ok: !state.saveError, message: state.saveError ?? 'Look saved on this device.' };
+    if (latest.saveError) return { ok: false, message: latest.saveError };
+    try {
+      const current = knownSave;
+      const base = current === null ? latest : JSON.parse(current);
+      const savedAt = Date.now();
+      const next = JSON.stringify({ ...base, ...readHeadLook(look, latest), savedAt });
+      localStorage.setItem(SAVE_KEY, next);
+      knownSave = next;
+      saveLocked = false;
+      update({ ...latest, ...readHeadLook(look, latest), savedAt });
+      return { ok: true, message: 'Look saved on this device.' };
+    } catch {
+      return { ok: false, message: 'The browser could not save your look.' };
+    }
   },
   customize(avatar: AvatarEdit): string {
     if (saveLocked) return state.saveError ?? 'Resolve the save error before changing your look.';
@@ -600,6 +656,7 @@ export const game = {
   },
   reset(): { ok: boolean; message: string } {
     try { localStorage.removeItem(SAVE_KEY); } catch { return { ok: false, message: 'This browser could not erase the save. Your current resident is still here.' }; }
+    knownSave = null;
     saveLocked = false;
     pendingTime = 0;
     sinceSave = 0;
@@ -623,15 +680,6 @@ if (typeof window !== 'undefined' && !new URLSearchParams(window.location?.searc
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
-    if (event.key !== SAVE_KEY || !event.newValue || saveLocked) return;
-    try {
-      const next: unknown = JSON.parse(event.newValue);
-      const previous: unknown = event.oldValue ? JSON.parse(event.oldValue) : ORIGINAL_LOOK;
-      if (!object(next) || !object(previous)) return;
-      const look = readHeadLook(next), before = readHeadLook(previous);
-      if (look.hairStyle !== before.hairStyle || look.wearsCap !== before.wearsCap) {
-        update({ ...state, ...look });
-      }
-    } catch { /* An unreadable cross-tab write cannot supply a look. */ }
+    if (event.key === SAVE_KEY && !saveLocked && event.oldValue === knownSave && applyStudioWrite(event.newValue)) emit();
   });
 }

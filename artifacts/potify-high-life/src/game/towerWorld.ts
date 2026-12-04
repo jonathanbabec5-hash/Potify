@@ -1,9 +1,18 @@
+import { propsOn, PROP_REACH, propVerb, worldProp, type WorldPropState } from './worldProps';
+import { roomDirectory } from '@/houseRooms/room-engine.mjs';
+import { PILLOW_PLUSH, plushVerb, type PlushStage } from './everydayProps';
+import { DESK_LAMP, deskLampVerb } from './deskLamp';
 import type { GameState } from './store';
 import type { Interactable } from './runtime';
 import type { AABB } from './world';
 import { hasFourthMugSupper } from './fourthMug';
 import { hasLandingBoard } from './notices';
 import { NEIGHBORS, PEOPLE, houseDate, meetingFloor, residentX } from './house';
+
+export const DOOR_X = [-6.7, -3.6, -0.6] as const;
+const roomTargets = roomDirectory
+  .filter(room => room.kind !== 'player')
+  .map(room => ({ ...room, floor: Number(room.unit.slice(0, -1)), x: DOOR_X['ABC'.indexOf(room.unit.at(-1)!)] }));
 
 export const TOWER_BOUNDS = { minX: -8.45, maxX: 8.25, minZ: -5.62, maxZ: 5.35 };
 const CORE: AABB[] = [
@@ -39,15 +48,30 @@ const site = (
 export function towerTargets(
   floor: number,
   state: Pick<GameState, 'minute' | 'day' | 'life'>,
+  plushStage: PlushStage = 'rest',
+  deskLampLit = false,
+  worldProps: WorldPropState = {},
 ): Interactable[] {
   const date = houseDate(state.day);
   const list = [site('house-lift', 'house', 0.75, 2.25, 'Passenger lift', 'Call', { room: 'lift' })];
+  for (const prop of propsOn(floor)) {
+    const target = worldProp(prop);
+    list.push(site('prop-' + prop, 'world-prop', target.x, target.z, target.label,
+      propVerb(prop, worldProps), { prop, r: PROP_REACH }));
+  }
+  for (const room of roomTargets) {
+    if (room.floor !== floor) continue;
+    list.push(site('room-' + room.unit, 'room-visit', room.x, -3.9,
+      room.unit + ' · ' + room.title, room.kind === 'household' ? 'Knock' : 'Inspect', { unit: room.unit, r: 1.2 }));
+  }
   if (floor === 1) list.push(site('house-street', 'street', -6, 4.8, 'Canopy Quarter', 'Go outside'));
   if (floor === 24) list.push(site('house-roof', 'house', -6, 4.8, 'Roof garden gate', 'Go outside'));
   if (floor === 7)
     list.push(
+      site(PILLOW_PLUSH.id, 'pillow-plush', PILLOW_PLUSH.x, PILLOW_PLUSH.z, 'Potted sprout plush', plushVerb(plushStage), { r: PILLOW_PLUSH.reach }),
+      site(DESK_LAMP.id, 'desk-lamp', DESK_LAMP.x, DESK_LAMP.z, 'Banker’s lamp', deskLampVerb(deskLampLit), { r: DESK_LAMP.reach }),
       site('flat-bed', 'sleep', -7.15, -3.6, 'Your bed', 'Sleep'),
-      site('flat-lease', 'story-item', -4.4, -3.65, 'Lease for Roof 7B', 'Read', { storyItem: 'lease' }),
+      site('flat-lease', 'story-item', -4.4, -3.65, 'Lease for Roof 7B', 'Pick up', { storyItem: 'lease' }),
       site('flat-album', 'house', -1.6, -3.65, 'Household album', 'Open', { room: 'album' }),
       site('flat-radio', 'story-item', -7.35, 1, 'Broadcast log', 'Read', { storyItem: 'signal' }),
     );

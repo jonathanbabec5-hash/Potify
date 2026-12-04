@@ -1,3 +1,7 @@
+import { doorPlaque } from '@/game/doorPlaques';
+import { petMessage } from '@/game/roofCompanion';
+import { EssenceGoal, WorldPropPanel } from './GardenEssence';
+import { houseWeek } from '@/houseWeek/bridge';
 import { readHeadLook } from '@/game/appearance';
 import { getPlotStatus, PLOT_STATUS_LABEL } from '@/game/plotStatus';
 import { PacketInspection } from '@/ui/PacketInspection';
@@ -16,7 +20,7 @@ import { act, closeModal, fx, openModal, player, toast, ui, useG, useHudVisible,
 import { FILED_NOTES, SIDE_TASKS, STORY_PAGES, storyChoices, storyLine, storyObjective, type SideTask, type StoryPage } from '@/game/story';
 import { BEDS, NPCS, SHOPS, npcSchedule } from '@/game/world';
 import { doSleep, resetResident } from '@/game/interact';
-import { RECORD_TITLE, sfx } from '@/game/audio';
+import { RECORD_TITLE, sfx, testSoundEffects } from '@/game/audio';
 import { CAMERA_ORDER, CAMERA_PRESETS } from '@/scene/GameCanvas';
 import { AvatarFigure, Kbd, Meter, SHIRTS, SKINS, Sheet, Sim, Swatches } from '@/ui/common';
 
@@ -28,6 +32,17 @@ export function Modals() {
   if (!modal) return null;
   switch (modal.type) {
     case 'warehouse-lease': case 'freight': return <WarehouseOffice bench={modal.type === 'freight'} />;
+    case 'roof-companion': return <Sheet title="Rooftop companion" kicker="Roof 7B" test="modal-companion">{petMessage}</Sheet>;
+    case 'world-prop': return <WorldPropPanel key={modal.id} id={modal.id} text={modal.text} />;
+    case 'room-visit': {
+      const plaque = doorPlaque(modal.unit);
+      return <Sheet title={plaque?.title ?? modal.unit} kicker={modal.unit + ' · Canopy House'} accent="bg-jade" test="modal-room-visit">
+        {plaque?.role && <p className="font-bold">{plaque.role}</p>}
+        {plaque && <p className="mt-2 border-l-4 border-jade bg-[#f5e8cc] p-3">{plaque.text}</p>}
+        <houseWeek.rooms.DoorVisit unit={modal.unit} />
+      </Sheet>;
+    }
+    case 'week-neighbor': return <houseWeek.NeighborRead id={modal.id} />;
     case 'house': return <HousePanel room={modal.room}/>;
     case 'neighbor': return <NeighborVisit key={modal.who} id={modal.who} line={modal.line}/>;
     case 'cart': return <Sheet title="Delivery cart" kicker="Roof 7B freight" accent="bg-jade" test="modal-cart"><Freight /></Sheet>;
@@ -235,6 +250,7 @@ function RoofWorks() {
       return;
     }
     if (act(() => game.buildProject(review.id))) {
+      sfx.build();
       sfx.upgrade();
       setReview(null);
       if (review.projectCount === 0) setShowSlipPrompt(true);
@@ -589,6 +605,9 @@ function MapPanel() {
   return (
     <Sheet title="Map & goals" kicker="Canopy House and the streets below" wide accent="bg-jade" test="modal-map">
       {area==='tower' && <TowerDirectory/>}
+      <houseWeek.rooms.Directory />
+      <houseWeek.Directory />
+      <EssenceGoal />
       <div className="grid md:grid-cols-[1.4fr_1fr] gap-4">
         <div className="grid grid-cols-2 gap-3">
           <MapCard title="Rooftop" here={area === 'roof'}>
@@ -739,7 +758,8 @@ function AvatarPanel() {
 /* ---------------- Settings ---------------- */
 function Toggle({ on, onClick, label, test }: { on: boolean; onClick: () => void; label: string; test: string }) {
   return (
-    <button onClick={() => { sfx.click(); onClick(); }} className="flex items-center justify-between w-full py-2" data-testid={test}>
+    <button role="switch" aria-checked={on} onClick={() => { sfx.click(); onClick(); }}
+      className="flex items-center justify-between w-full min-h-11 py-2" data-testid={test}>
       <span className="font-bold">{label}</span>
       <span className={`w-14 h-8 rounded-full border-[2.5px] border-ink p-0.5 transition-colors ${on ? 'bg-jade' : 'bg-ink/15'}`}>
         <span className={`block w-6 h-6 rounded-full bg-cream border-2 border-ink transition-transform ${on ? 'translate-x-6' : ''}`} />
@@ -755,9 +775,16 @@ function SettingsPanel() {
   const savedAt = useG(s => s.savedAt);
   const [confirm, setConfirm] = useState(false);
   const [resetError, setResetError] = useState('');
+  const [soundCheck, setSoundCheck] = useState('');
   return (
     <Sheet title="Settings" kicker="Sound, camera, graphics, save" accent="bg-jade" test="modal-settings">
       <Toggle on={!st.muted} onClick={() => game.setSettings({ muted: !st.muted })} label="Sound effects and audio" test="toggle-sound" />
+      <button type="button" className="chunk bg-cream my-2 min-h-11 px-4 disabled:opacity-50" disabled={st.muted}
+        onClick={() => {
+          setSoundCheck('Starting the workbench clip…');
+          void testSoundEffects().then(ok => setSoundCheck(ok ? 'The workbench clip started.' : 'Tap again to retry the workbench clip.'));
+        }}>Test sound effects</button>
+      {soundCheck && <p className="text-sm" role="status">{soundCheck}</p>}
       <Toggle on={st.music} onClick={() => game.setSettings({ music: !st.music })} label={'POTIFY radio · ' + RECORD_TITLE} test="toggle-music" />
       <p className="mt-3 text-sm">Drag the scene to look around. Movement follows the direction you face.</p>
       <p className="font-bold mt-3">Camera <span className="text-xs text-muted-foreground">(<Kbd>Q</Kbd> closer, <Kbd>R</Kbd> higher)</span></p>
@@ -779,7 +806,7 @@ function SettingsPanel() {
           : 'Walk for a few seconds to measure gameplay performance here.'}
       </p>
       <div className="mt-5 rounded-xl bg-muted p-3">
-        <p className="text-sm font-bold">{saveError ? <span className="text-coral">{saveError}</span> : savedAt ? `Last saved ${new Date(savedAt).toLocaleTimeString()}` : 'Not saved yet.'}</p>
+        <p className="text-sm font-bold">{saveError ? <span role="alert" className="text-coral">{saveError}</span> : savedAt ? `Last saved ${new Date(savedAt).toLocaleTimeString()}` : 'Not saved yet.'}</p>
         <div className="grid grid-cols-2 gap-2 mt-2">
           <button className="chunk bg-cream py-2 flex items-center justify-center gap-2" data-testid="button-save" onClick={() => act(() => game.save())}><Save className="w-4 h-4" /> Save now</button>
           {!confirm ? (
@@ -801,14 +828,14 @@ const FUTURE = [
   ['Genetics', 'Cross-breeding fictional cultivars at Petri & Pistil Lab.'],
   ['Routines', 'Automations and daily schedules for your beds.'],
   ['Decorating', 'Furnish Home 7B and dress up the roof.'],
-  ['Community', 'Festivals, shared gardens and neighbor quests.'],
-  ['Warehouse & districts', 'New neighborhoods beyond the Canopy Quarter.'],
+  ['Community', 'More gatherings, shared gardens and neighbor quests.'],
+  ['More districts', 'New neighborhoods beyond the Canopy Quarter and the canal warehouse.'],
   ['Read-only wallet profiles', 'Optional, display-only profile badges. No transfers, no on-chain actions.'],
 ];
 function Roadmap() {
   return (
     <Sheet title="Roadmap" kicker="What might come later" accent="bg-butter" test="modal-roadmap">
-      <p className="font-bold text-muted-foreground mb-3">Everything below is <b>FUTURE</b> and not implemented in this build. This slice is offline, single player, and uses only simulated simSOL.</p>
+      <p className="font-bold text-muted-foreground mb-3">These are ideas for future updates. Canopy House is a single-player game with fictional simSOL.</p>
       <div className="grid gap-2">
         {FUTURE.map(([t, d]) => (
           <div key={t} className="rounded-xl border-[2.5px] border-dashed border-ink/60 p-3 flex gap-3 items-start opacity-90">

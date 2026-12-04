@@ -1,8 +1,11 @@
+import type { PlushStage } from './everydayProps';
 import { useRef, useSyncExternalStore } from 'react';
 import { game } from '@/game/store';
 import { sfx } from '@/game/audio';
 import { newWalkHeading } from './walkCamera';
 import type { Resident, StoryItem, StoryPage } from '@/game/story';
+
+import type { WorldPropId, WorldPropState } from './worldProps';
 
 export type GS = ReturnType<typeof game.getState>;
 import type { Neighbor } from './house';
@@ -16,13 +19,17 @@ export type Modal =
   | null
   | { type: 'pause' | 'inventory' | 'avatar' | 'map' | 'calendar' | 'settings' | 'roadmap' | 'sleep' | 'field-notes' | 'cart' | 'warehouse-lease' | 'freight' }
   | { type: 'house'; room: 'lift' | 'album' | 'fourth-mug' | 'festival' | 'archive' | 'record' | 'doors' | 'commons' | 'town-board' }
+  | { type: 'roof-companion' }
+  | { type: 'world-prop'; id: WorldPropId; text: string }
+  | { type: 'room-visit'; unit: string }
+  | { type: 'week-neighbor'; id: number }
   | { type: 'neighbor'; who: Neighbor; line: string }
   | { type: 'bed'; index: number }
   | { type: 'shop'; shop: ShopId }
   | { type: 'talk'; npc: NpcId; line: string }
-  | { type: 'story-page'; page: StoryPage; fromNotes?: boolean };
+  | { type: 'story-page'; page: StoryPage; fromNotes?: boolean; fromDesk?: boolean };
 
-export type InteractKind = 'house' | 'street' | 'neighbor' | 'warehouse-lease' | 'freight' | 'cart' | 'bed' | 'door-down' | 'door-up' | 'shop' | 'npc' | 'sleep' | 'wardrobe' | 'radio' | 'rack' | 'planner' | 'board' | 'story-item';
+export type InteractKind = 'roof-companion' | 'world-prop' | 'room-visit' | 'week-neighbor' | 'greenhouse-door' | 'pillow-plush' | 'desk-lamp' | 'house' | 'street' | 'neighbor' | 'warehouse-lease' | 'freight' | 'cart' | 'bed' | 'door-down' | 'door-up' | 'shop' | 'npc' | 'sleep' | 'wardrobe' | 'radio' | 'rack' | 'planner' | 'board' | 'story-item';
 
 export interface Interactable {
   id: string;
@@ -39,6 +46,10 @@ export interface Interactable {
   storyItem?: StoryItem;
   room?: Extract<Modal, {type:'house'}>['room'];
   who?: Neighbor;
+  blocked?: boolean;
+  unit?: string;
+  routine?: number;
+  prop?: WorldPropId;
 }
 
 export interface Toast { id: number; text: string; tone: 'good' | 'bad' }
@@ -54,12 +65,16 @@ interface UIState {
   glLost: boolean;
   area: Area;
   floor: number;
+  greenhouseDoorOpen: boolean;
+  plushStage: PlushStage;
+  deskLampLit: boolean;
+  worldProps: WorldPropState;
   zone: ZoneName;
 }
 
 let uiState: UIState = {
   inGame: false, opening: null, modal: null, prompt: null, toasts: [], fading: false, ready: false, glLost: false,
-  area: 'roof', zone: 'rooftop', floor: 7,
+  area: 'roof', zone: 'rooftop', floor: 7, greenhouseDoorOpen: true, plushStage: 'rest', deskLampLit: false, worldProps: {},
 };
 const uiListeners = new Set<() => void>();
 export const ui = {

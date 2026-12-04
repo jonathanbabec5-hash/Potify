@@ -205,7 +205,8 @@ test('invalid story data is preserved for recovery', async () => {
 
 test('first receipt builds either roof project, freight survives reload, and a warehouse run pays once per day', async () => {
   localStorage.removeItem(SAVE_KEY);
-  const { game: g, WAREHOUSE } = await import('../store.ts?canal-projects');
+  const { game: original, WAREHOUSE } = await import('../store.ts?canal-projects');
+  let g = original;
   g.start();
   assert.equal(g.getState().position.zone, 'tower');
   assert.equal(g.getState().position.floor, 7);
@@ -239,6 +240,8 @@ test('first receipt builds either roof project, freight survives reload, and a w
   assert.equal(annex.getState().plots[7].water, 100);
   assert.equal(annex.getState().saveError, null);
 
+  localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+  ({ game: g } = await import('../store.ts?cart-first'));
   g.buildProject('cart');
   assert.equal(g.getState().money, before - 4);
   harvestBeds(2);
@@ -254,6 +257,7 @@ test('first receipt builds either roof project, freight survives reload, and a w
   assert.equal(courier.getState().deliveries, 1);
   assert.equal(courier.getState().money, Math.round((till + harvestValue(batch) + 5) * 100) / 100);
 
+  g = courier;
   g.leaseWarehouse();
   assert.equal(g.getState().warehouse.leased, false);
   for (let run = 0; run < 3; run++) { harvestBeds(6); g.sellAll(); }
@@ -532,4 +536,20 @@ test('Mira records an observation and accepts either answer only on a later day'
       assert.equal(reread.getState().packetFold, undefined);
     }
   }
+});
+
+test('stale play tabs cannot undo a newer save or reset', async () => {
+  localStorage.removeItem(SAVE_KEY);
+  const { game: active } = await import('../store.ts?active-tab');
+  active.start({ name: 'One lease' });
+  const { game: stale } = await import('../store.ts?stale-tab');
+  active.buySeed('moonmint');
+  const written = localStorage.getItem(SAVE_KEY);
+  stale.sleep();
+  assert.match(stale.getState().saveError, /another tab/);
+  assert.equal(localStorage.getItem(SAVE_KEY), written);
+  const { game: beforeReset } = await import('../store.ts?before-external-reset');
+  active.reset();
+  beforeReset.save();
+  assert.equal(localStorage.getItem(SAVE_KEY), null);
 });

@@ -74,13 +74,18 @@ function Shop({ id }: { id: ShopKey }) {
         </>
       )}
       {id === 'exchange' && (
-        <group position={[2.6, 0, d / 2 + 1.2]}>
-          <mesh position={[0, 0.5, 0]} material={mat('#c7774f')}><boxGeometry args={[1.6, 1, 0.8]} /></mesh>
-          <mesh position={[0.45, 0.66, 0.421]} rotation-z={-0.14} material={mat('#f1dbab')}><boxGeometry args={[0.24, 0.33, 0.04]} /></mesh>
-          <mesh position={[0.44, 0.82, 0.45]} material={mat('#6c4c37')}><torusGeometry args={[0.04, 0.012, 4, 8]} /></mesh>
-          {[-0.4, 0, 0.4].map((x, i) => (
-            <mesh key={x} position={[x, 1.15, 0]} material={mat(['#a6ce56', '#9dbce8', '#e7b65f'][i])}><icosahedronGeometry args={[0.2, 0]} /></mesh>
-          ))}
+        <group name="Green Exchange · tagged returns crate" position={[2.6, 0, d / 2 + 1.2]}>
+          <SurfaceBlock at={[0,.12,0]} size={[1.6,.16,.8]} finish="cedar" color="#85624a"/>
+          {[-.735,.735].map(x=><SurfaceBlock key={x} at={[x,.49,0]} size={[.12,.72,.8]} finish="cedar"/>)}
+          {[-.353,.353].map(z=><group key={z}>
+            {[.27,.48,.69].map(y=><SurfaceBlock key={y} at={[0,y,z]} size={[1.60,.18,.095]} finish="cedar"/>)}
+          </group>)}
+          {[-.64,.64].map(x=><mesh key={x} position={[x,.47,.413]} material={mat('#685541')}><boxGeometry args={[.10,.70,.072]}/></mesh>)}
+          <mesh position={[.22,.59,.419]} rotation-z={-.11}>
+            <planeGeometry args={[.53,.27]}/>
+            <meshBasicMaterial map={signTex('ROOF 7B', '#f2dfb4', '#3f352a', 256, 128)} transparent/>
+          </mesh>
+          <mesh position={[.22,.75,.423]} material={mat('#66523a')}><sphereGeometry args={[.024,8,6]}/></mesh>
         </group>
       )}
       {id === 'cafe' && (

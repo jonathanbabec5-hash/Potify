@@ -4,7 +4,7 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import { Bone, BufferAttribute, BufferGeometry, Color, DataTexture, Group, LinearFilter, MathUtils, MeshLambertMaterial, MeshStandardMaterial, SkinnedMesh } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import residentUrl from '@/assets/resident/resident.glb?url';
+import residentUrl from '@/assets/resident/resident-field.glb?url';
 
 type Indices = Map<string, BufferAttribute>;
 const indexSets = new WeakMap<GLTF, Promise<Indices>>();

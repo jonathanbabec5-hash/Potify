@@ -1,10 +1,13 @@
+import { houseWeek } from '@/houseWeek/bridge';
+import { lobbyPace } from '@/houseWeek/week.mjs';
+import { canCloseGreenhouseDoor, canReachPlush, greenhouseDoorVerb } from '@/game/everydayProps';
 import { movementBasis, sampleWalking } from '@/game/walkCamera';
 import { crossing, stairHeight, STOREY, TOP_FLOOR } from '@/game/house';
 import { TOWER_BOUNDS, towerColliders, towerTargets } from '@/game/towerWorld';
 import { teleport } from '@/game/interact';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useKeyboardControls } from '@react-three/drei';
+import { useMovementKeys } from '@/game/keyboard';
 import * as THREE from 'three';
 import { game } from '@/game/store';
 import { camCtl, joy, npcPos, player, ui, useG, useHudVisible, useUI, type Interactable, type NpcId } from '@/game/runtime';
@@ -13,7 +16,6 @@ import { sfx } from '@/game/audio';
 import { Resident } from './Resident';
 import { Character } from '@/scene/Character';
 
-export type Ctl = 'forward' | 'back' | 'left' | 'right' | 'run';
 const R = 0.35;
 
 function blocked(x: number, z: number, cols: AABB[]) {
@@ -34,7 +36,7 @@ function bedPrompt(i: number): string {
 export function Player() {
   const group = useRef<THREE.Group>(null);
   const speed = useRef(0);
-  const [, getKeys] = useKeyboardControls<Ctl>();
+  const keys = useMovementKeys();
   const introducing = useUI(s => !!s.opening);
   const firstPerson = useG(s => s.settings.camera === 1);
   const handheld = window.matchMedia('(pointer: coarse)').matches;
@@ -45,20 +47,32 @@ export function Player() {
   const town = leased ? TOWN_COLLIDERS : CLOSED_WARD_COLLIDERS;
   const hasGlass = useG(s => s.projects.includes('glasshouse'));
   const hasCart = useG(s => s.projects.includes('cart'));
-  const roof = useMemo(() => roofColliders(hasGlass, hasCart), [hasGlass, hasCart]);
+  const greenhouseDoorOpen = useUI(s => s.greenhouseDoorOpen);
+  const roof = useMemo(() => roofColliders(hasGlass, hasCart, greenhouseDoorOpen), [hasGlass, hasCart, greenhouseDoorOpen]);
   const floor = useUI(s => s.floor);
   const archive = useG(s => s.life.archiveOpen);
   const indoor = useMemo(() => towerColliders(floor,archive), [floor,archive]);
   const lastSave = useRef(0);
   const stepAcc = useRef(0);
+  const landing = useRef<{
+    state: ReturnType<typeof game.getState>;
+    floor: number;
+    plush: ReturnType<typeof ui.get>['plushStage'];
+    deskLampLit: boolean;
+    worldProps: ReturnType<typeof ui.get>['worldProps'];
+    targets: Interactable[];
+  } | null>(null);
 
   useEffect(() => {
     const p = game.getState().position;
     const area = p.zone === 'tower' || p.zone === 'town' ? p.zone : 'roof';
     const cols = area === 'tower' ? towerColliders(p.floor ?? 7, archive) : area === 'town' ? town : roof;
-    const ok = Number.isFinite(p.x) && Number.isFinite(p.z) && !blocked(p.x, p.z, cols);
+    const bounds = area === 'tower' ? TOWER_BOUNDS : area === 'town' ? TOWN_BOUNDS : ROOF_BOUNDS;
+    const ok = p.x >= bounds.minX && p.x <= bounds.maxX && p.z >= bounds.minZ && p.z <= bounds.maxZ &&
+      !blocked(p.x, p.z, cols);
     player.x = ok ? p.x : area === 'town' ? 80 : 0;
     player.z = ok ? p.z : area === 'town' ? 12 : 4;
+    if (!ok) game.setPosition({ ...p, x: player.x, z: player.z, zone: zoneAt(area, player.x, player.z) });
     ui.set({ area, floor: p.floor ?? 7, zone: zoneAt(area, player.x, player.z) });
   }, []);
 
@@ -66,20 +80,19 @@ export function Player() {
     const dt = Math.min(raw, 0.05);
     const u = ui.get();
     let mx = 0, mz = 0, run = false;
-    if (u.inGame && !u.opening && !u.modal && !u.fading) {
-      const k = getKeys();
-      mx = (k.right ? 1 : 0) - (k.left ? 1 : 0) + joy.x;
-      mz = (k.back ? 1 : 0) - (k.forward ? 1 : 0) + joy.y;
+    if (u.inGame && !u.opening && !u.modal && !u.fading && !u.glLost && !document.hidden) {
+      mx = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')) + joy.x;
+      mz = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')) + joy.y;
       const basis=movementBasis(camCtl.walk,mx,mz,camCtl.yawOffset,firstPerson||camCtl.dragging||performance.now()<camCtl.manualUntil);
       const cos = Math.cos(basis), sin = Math.sin(basis);
       const side = mx;
       mx = side * cos - mz * sin;
       mz = side * sin + mz * cos;
-      run = k.run;
+      run = keys.has('ShiftLeft') || keys.has('ShiftRight');
     } else movementBasis(camCtl.walk,0,0,camCtl.yawOffset,false);
     const len = Math.hypot(mx, mz);
     if (len > 1) { mx /= len; mz /= len; }
-    const sp = (run ? 7 : 4.4) * Math.min(1, len);
+    const sp = (run ? 7 : 4.4) * Math.min(1, len) * lobbyPace(game.getState(), u, player.x, player.z);
     const priorX=player.x, priorZ=player.z;
     let level = u.floor;
     const cols = u.area === 'tower' ? indoor : u.area === 'town' ? town : roof;
@@ -110,7 +123,7 @@ export function Player() {
       const d = Math.atan2(Math.sin(target-player.yaw), Math.cos(target-player.yaw));
       player.yaw += d * Math.min(1, dt * 12);
       stepAcc.current += accepted;
-      if (stepAcc.current > (run ? 1.1 : 0.85)) { stepAcc.current = 0; sfx.step(); }
+      if (stepAcc.current > (run ? 1.1 : 0.85)) { stepAcc.current = 0; sfx.step(u.area === 'tower' ? (level === 7 ? 'carpet' : 'wood') : 'concrete'); }
     }
     player.speed = dt>0 ? accepted / dt : 0;
     speed.current = THREE.MathUtils.lerp(speed.current, player.speed, Math.min(1, dt * 10));
@@ -120,7 +133,7 @@ export function Player() {
       group.current.rotation.y = player.yaw;
     }
 
-    if (!u.inGame || u.opening) return;
+    if (!u.inGame || u.opening || u.modal || u.fading || u.glLost || document.hidden) return;
     const zone = zoneAt(u.area, player.x, player.z);
     if (zone !== u.zone) { ui.set({ zone }); game.setPosition({ x: player.x, z: player.z, zone, ...(u.area === 'tower' ? {floor:level} : {}) }); }
     const now = st.clock.elapsedTime;
@@ -129,10 +142,25 @@ export function Player() {
       game.setPosition({ x: player.x, z: player.z, zone, ...(u.area === 'tower' ? {floor:level} : {}) });
     }
 
+    const plushAway = u.plushStage !== 'rest' &&
+      (u.area !== 'tower' || level !== 7 || !canReachPlush(player.x, player.z));
+    if (plushAway) ui.set({ plushStage: 'rest' });
+
     // nearest interaction target
     let best: Interactable | null = null;
     let bd = Infinity;
-    const targets = u.area === 'tower' ? towerTargets(level,game.getState()) : STATIC_TARGETS;
+    let targets = STATIC_TARGETS;
+    if (u.area === 'tower') {
+      const state = game.getState();
+      const props = plushAway ? 'rest' : u.plushStage;
+      const last = landing.current;
+      if (!last || last.state !== state || last.floor !== level || last.plush !== props ||
+          last.deskLampLit !== u.deskLampLit || last.worldProps !== u.worldProps) {
+        landing.current = { state, floor: level, plush: props, deskLampLit: u.deskLampLit, worldProps: u.worldProps,
+          targets: towerTargets(level, state, props, u.deskLampLit, u.worldProps) };
+      }
+      targets = landing.current!.targets;
+    }
     for (const t of targets) {
       if ((u.area === 'tower' && player.x > 2.75 && player.z < 1) || t.area !== u.area || (t.kind === 'freight' && !leased) || (t.kind === 'cart' && !hasCart) ||
           (t.kind === 'bed' && (t.index ?? 0) >= 6 && !hasGlass)) continue;
@@ -149,6 +177,12 @@ export function Player() {
       }
     }
     if (best && best.kind === 'bed') best = { ...best, verb: bedPrompt(best.index ?? 0) };
+    if (best?.kind === 'greenhouse-door') {
+      best = { ...best, verb: greenhouseDoorVerb(u.greenhouseDoorOpen, player.x, player.z),
+        blocked: u.greenhouseDoorOpen && !canCloseGreenhouseDoor(player.x, player.z) };
+    }
+    if (!best && !(u.area === 'tower' && player.x > 2.75 && player.z < 1))
+      best = houseWeek.prompt(game.getState(), u, player);
     const prev = u.prompt;
     if ((prev?.id ?? null) !== (best?.id ?? null) || prev?.verb !== best?.verb || (best?.kind === 'npc' && prev && Math.hypot(prev.x - best.x, prev.z - best.z) > 0.3)) {
       ui.set({ prompt: best });

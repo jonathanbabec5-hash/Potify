@@ -1,8 +1,7 @@
 // Exercise the real market and both resident conversations with isolated browser saves.
+import { serveOfflineEdition } from './offline-test-route.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { game, PROJECTS, SAVE_KEY } from '../src/game/store.ts';
 
 const require = createRequire(import.meta.url);
@@ -11,7 +10,6 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE,
   args: JSON.parse(process.env.CHROMIUM_ARGS || '[]'),
 });
-const url = pathToFileURL(resolve(process.argv[2] || 'dist/offline/POTIFY-A-Wonderful-High-Life.html')).href;
 const errors = [];
 
 async function openSave(save) {
@@ -23,7 +21,7 @@ async function openSave(save) {
   await page.addInitScript(({ key, state }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(state));
   }, { key: SAVE_KEY, state: save });
-  await page.goto(url);
+  await page.goto(await serveOfflineEdition(context, process.argv[2]));
   await page.getByTestId('button-continue').tap();
   return { context, page };
 }

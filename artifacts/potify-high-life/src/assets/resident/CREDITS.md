@@ -5,3 +5,5 @@ The playable grower is an original skinned glTF model of the left-hand resident 
 The studio, new-resident screen, wardrobe and third-person player share the same mesh, rig, skin and shirt dyes. The GLB includes the three fitted hairstyles, independent cap and a ponytail joint. Baked vertex colours hold the facial paint and contact shadows. The close-up renderer uses the full mesh. Handheld play uses reduced indices stored in the same GLB and vertex lighting.
 
 Open `?resident=1&campaign=1` to compare the playable model with the teaser. The controls rotate the model and preview its walk cycle. Open the GLB in Blender to inspect the editable rig, skin weights, meshes, materials and colour attributes.
+
+The game uses Dawn v25’s `resident-field.glb`, the later wardrobe revision of this same rig. The original `resident.glb` remains available as a source reference. The v25 model retains handheld indices and the existing hairstyle and color controls.

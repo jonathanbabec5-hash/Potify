@@ -1,8 +1,8 @@
 // Check both supper memories through the touch controls in the offline edition.
 // Position fixtures shorten the routes between the festival, kitchen table and bed.
+import { serveOfflineEdition } from './offline-test-route.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
 import { game, SAVE_KEY, validateSave } from '../src/game/store.ts';
 import { MUG_SCENE } from '../src/game/fourthMug.ts';
 
@@ -12,8 +12,6 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE,
   args: JSON.parse(process.env.CHROMIUM_ARGS || '[]'),
 });
-const offlineFile = resolve(process.argv[2] || 'dist/offline/POTIFY-A-Wonderful-High-Life.html');
-const url = 'http://canopy.test/';
 const table = { zone: 'tower', floor: 4, x: -4.30, z: 2.68 };
 const gathering = { zone: 'tower', floor: 4, x: -2, z: 1.2 };
 const bed = { zone: 'tower', floor: 7, x: -7.15, z: -3.45 };
@@ -42,9 +40,6 @@ try {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, offline: true,
     });
-    // Give the unchanged offline build a stable origin across reloads. Storage for
-    // file: URLs can disappear on navigation, silently resetting a supper fixture.
-    await context.route(url, route => route.fulfill({ path: offlineFile, contentType: 'text/html' }));
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(({ key, initial }) => {
@@ -58,7 +53,7 @@ try {
       sessionStorage.removeItem('test-position');
       localStorage.setItem(key, JSON.stringify(next));
     }, { key: SAVE_KEY, initial: state });
-    await page.goto(url);
+    await page.goto(await serveOfflineEdition(context, process.argv[2]));
     await page.getByTestId('button-continue').tap();
     const action = page.getByTestId('button-action');
     await action.waitFor();

@@ -1,0 +1,24 @@
+/* Coordinate space is the 16:9 shot, not the device viewport. */
+.first-dawn{position:absolute;inset:0;overflow:hidden;isolation:isolate;pointer-events:none;opacity:0;transition:opacity 180ms ease}
+.first-dawn--lit{opacity:1}
+.first-dawn__sun,.first-dawn__reflection{position:absolute;inset:0}
+.first-dawn__sun{
+  background:radial-gradient(ellipse 16% 23% at 45.6% 25.6%,#ffd27e32,transparent 82%),
+             radial-gradient(ellipse 35% 17% at 52% 89%,#ffb36816,transparent 83%);
+  mix-blend-mode:screen;animation:canopy-breath 10s ease-in-out infinite alternate;
+}
+.first-dawn__reflection{
+  inset:57% 46.5% 25% 52.6%;
+  background:repeating-linear-gradient(173deg,transparent 0 16%,#ffe3a854 21%,transparent 33% 40%);
+  mask-image:radial-gradient(ellipse 76% 64% at 54% 55%,#000 15%,transparent 77%);
+  mix-blend-mode:screen;animation:canopy-water 6.5s ease-in-out infinite alternate;
+}
+.first-dawn__dust{
+  position:absolute;border-radius:50%;background:#ffebbb;opacity:0;box-shadow:0 0 5px #ffe3a4b8;
+  animation:canopy-dust linear infinite;
+}
+.first-dawn:not(.first-dawn--lit) *{animation-play-state:paused}
+@keyframes canopy-dust{0%,100%{transform:translate(0,0);opacity:0}22%{opacity:.65}74%{opacity:.35}99%{transform:translate(-13px,21px);opacity:0}}
+@keyframes canopy-breath{from{opacity:.3}to{opacity:.84}}
+@keyframes canopy-water{from{opacity:.12;transform:translateY(-6%)}to{opacity:.45;transform:translateY(7%)}}
+@media(prefers-reduced-motion:reduce){.first-dawn{display:none}}

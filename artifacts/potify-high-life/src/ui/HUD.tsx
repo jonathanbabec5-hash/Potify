@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Backpack, BookOpen, CalendarDays, Map as MapIcon, Menu, Moon, Shirt, Sun, Volume2, VolumeX, ZoomIn, ZoomOut, ChevronDown } from 'lucide-react';
 import { floorName, houseDate } from '@/game/house';
 import { game, objective, formatTime } from '@/game/store';
@@ -52,7 +52,7 @@ export function HUD({ touch }: { touch: boolean }) {
     ? leaseRead
       ? { title: 'Take the lift to R', detail: 'The lift is at the east end of the hall. Mira is waiting on the roof.' }
       : floor === 7
-        ? { title: 'Read the lease on the desk', detail: touch ? 'Tap Read when you’re beside the desk.' : 'Press E or click Read when you’re beside the desk.' }
+        ? { title: 'Read the lease on the desk', detail: touch ? 'Tap Pick up beside the desk.' : 'Press E or click Pick up beside the desk.' }
         : { title: 'Find Apartment 7B', detail: 'Take the lift to floor 7 and read the lease on the desk.' }
     : zone === 'town' ? null : { title: 'Meet Mira on the rooftop', detail: 'Walk up to Mira and say hello.' };
   const quietGuide = !visible && !modal && !fading ? firstTask : null;
@@ -71,7 +71,7 @@ export function HUD({ touch }: { touch: boolean }) {
         <span>FIRST DAY</span><strong>{quietGuide.title}</strong><small>{quietGuide.detail}</small>
       </aside>}
       {/* top-left: clock, money, objective */}
-      {visible && <div data-testid="guidance-layer" className="absolute top-3 left-3 flex flex-col gap-2 max-w-[min(340px,62vw)] pointer-events-auto">
+      {visible && <div data-testid="guidance-layer" className="absolute game-top game-left flex flex-col gap-2 max-w-[min(340px,62vw)] pointer-events-auto">
         <div className="flex gap-2 flex-wrap">
           <div className="chip pl-1.5 pr-4 py-1 flex items-center gap-2" data-testid="text-clock">
             <span className={`w-8 h-8 rounded-full border-[2.5px] border-ink flex items-center justify-center ${isDay ? 'bg-butter' : 'bg-[#21406a] text-cream'}`}>
@@ -113,7 +113,7 @@ export function HUD({ touch }: { touch: boolean }) {
       </div>}
 
       {/* top-right: menus */}
-      <div className="absolute top-3 right-3 flex flex-col md:flex-row gap-2 pointer-events-auto">
+      <div className="absolute game-top game-right flex flex-col md:flex-row gap-2 pointer-events-auto">
         {visible && <><HudButton icon={<Backpack className="w-5 h-5" />} label="Bag" k="I" modal={{ type: 'inventory' }} />
         <HudButton icon={<MapIcon className="w-5 h-5" />} label="Map" k="M" modal={{ type: 'map' }} />
         <HudButton icon={<CalendarDays className="w-5 h-5" />} label="Day" k="L" modal={{ type: 'calendar' }} />
@@ -135,7 +135,7 @@ export function HUD({ touch }: { touch: boolean }) {
 
       {/* interaction prompt */}
       {(visible || introPrompt) && prompt && !touch && (
-        <button onClick={() => interact(ui.get().prompt)} className="pop absolute bottom-8 left-1/2 -translate-x-1/2 chip pointer-events-auto pl-2 pr-5 py-2 flex items-center gap-3" data-testid="button-prompt">
+        <button onClick={() => interact(ui.get().prompt)} disabled={prompt.blocked} className="pop absolute bottom-8 left-1/2 -translate-x-1/2 chip pointer-events-auto pl-2 pr-5 py-2 flex items-center gap-3" data-testid="button-prompt">
           <span className="key !h-8 !min-w-8 text-base">E</span>
           <span className="font-display text-lg">{prompt.verb}</span>
           <span className="font-bold text-muted-foreground">{prompt.label}</span>
@@ -162,34 +162,63 @@ export function HUD({ touch }: { touch: boolean }) {
 function TouchControls({ showCamera }: { showCamera: boolean }) {
   const prompt = useUI(s => s.prompt);
   const base = useRef<HTMLDivElement>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const knob = useRef<HTMLDivElement>(null);
   const pid = useRef<number | null>(null);
+  const center = useRef({ x: 0, y: 0, max: 1 });
+  const end = useCallback(() => {
+    const id = pid.current;
+    pid.current = null;
+    joy.x = joy.y = 0;
+    if (knob.current) knob.current.style.transform = '';
+    if (id !== null && base.current?.hasPointerCapture(id)) base.current.releasePointerCapture(id);
+  }, []);
+  useEffect(() => {
+    const stopIfPaused = ui.subscribe(() => {
+      const state = ui.get();
+      if (pid.current !== null && (state.modal || state.fading || state.glLost)) end();
+    });
+    window.addEventListener('blur', end);
+    window.addEventListener('resize', end);
+    document.addEventListener('visibilitychange', end);
+    return () => {
+      stopIfPaused();
+      window.removeEventListener('blur', end);
+      window.removeEventListener('resize', end);
+      document.removeEventListener('visibilitychange', end);
+      end();
+    };
+  }, [end]);
   const move = (e: React.PointerEvent) => {
-    if (pid.current !== e.pointerId || !base.current) return;
-    const r = base.current.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const max = r.width / 2 - 18;
-    const l = Math.hypot(dx, dy);
-    if (l > max) { dx = (dx / l) * max; dy = (dy / l) * max; }
-    setKnob({ x: dx, y: dy });
-    joy.x = dx / max; joy.y = dy / max;
+    if (pid.current !== e.pointerId) return;
+    const { x, y, max } = center.current;
+    const dx = e.clientX - x, dy = e.clientY - y;
+    const divisor = Math.max(max, Math.hypot(dx, dy));
+    joy.x = dx / divisor;
+    joy.y = dy / divisor;
+    if (knob.current) knob.current.style.transform = `translate(${joy.x * max}px, ${joy.y * max}px)`;
   };
-  const end = () => { pid.current = null; setKnob({ x: 0, y: 0 }); joy.x = 0; joy.y = 0; };
+  const release = (event: React.PointerEvent) => { if (event.pointerId === pid.current) end(); };
   return (
     <>
-      <div ref={base} className="absolute bottom-6 left-5 w-28 h-28 rounded-full border border-white/45 bg-black/20 pointer-events-auto touch-none"
-        onPointerDown={e => { pid.current = e.pointerId; (e.target as HTMLElement).setPointerCapture(e.pointerId); move(e); }}
-        onPointerMove={move} onPointerUp={end} onPointerCancel={end} data-testid="joystick">
-        <div className="absolute left-1/2 top-1/2 w-11 h-11 -ml-[1.375rem] -mt-[1.375rem] rounded-full bg-white/30 border border-white/60"
-          style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
+      <div ref={base} className="absolute game-bottom game-left h-24 w-24 sm:h-28 sm:w-28 rounded-full border border-white/45 bg-black/20 pointer-events-auto touch-none"
+        onPointerDown={event => {
+          if (pid.current !== null || event.button !== 0) return;
+          const r = event.currentTarget.getBoundingClientRect();
+          center.current = { x: r.left + r.width / 2, y: r.top + r.height / 2, max: r.width / 2 - 18 };
+          event.currentTarget.setPointerCapture(event.pointerId);
+          pid.current = event.pointerId;
+          move(event);
+        }}
+        onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} data-testid="joystick">
+        <div ref={knob} className="pointer-events-none absolute left-1/2 top-1/2 w-11 h-11 -ml-[1.375rem] -mt-[1.375rem] rounded-full bg-white/30 border border-white/60" />
       </div>
-      <div className="absolute bottom-6 right-5 flex flex-col items-end gap-3 pointer-events-auto">
+      <div className="absolute game-bottom game-right flex flex-col items-end gap-3 pointer-events-auto">
         {showCamera && <div className="flex gap-2">
           <button onClick={() => setCamera(-1)} className="chunk bg-cream w-12 h-12 flex items-center justify-center" aria-label="Camera closer"><ZoomIn className="w-5 h-5" /></button>
           <button onClick={() => setCamera(1)} className="chunk bg-cream w-12 h-12 flex items-center justify-center" aria-label="Camera higher"><ZoomOut className="w-5 h-5" /></button>
         </div>}
-        <button onClick={() => interact(ui.get().prompt)} disabled={!prompt}
-          className={`rounded-full border w-24 h-24 flex flex-col items-center justify-center text-center px-2 text-white ${prompt ? 'border-amber-100/70 bg-stone-950/70' : 'border-white/35 bg-stone-950/35'}`} data-testid="button-action">
+        <button onClick={() => interact(ui.get().prompt)} disabled={!prompt || prompt.blocked}
+          className={`rounded-full border w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center text-center px-2 text-white ${prompt ? 'border-amber-100/70 bg-stone-950/70' : 'border-white/35 bg-stone-950/35'}`} data-testid="button-action">
           <span className="font-semibold text-base leading-none">{prompt ? prompt.verb : 'Action'}</span>
           {prompt && <span className="text-[11px] font-black leading-tight mt-1 line-clamp-2">{prompt.label}</span>}
         </button>

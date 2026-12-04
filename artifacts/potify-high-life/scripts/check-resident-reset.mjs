@@ -1,16 +1,14 @@
 // Run on a standalone build in a disposable offline browser context. Node 24 and
 // Playwright/Chromium are the same optional tools used by profile-mobile.mjs.
+import { serveOfflineEdition } from './offline-test-route.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { game, SAVE_KEY } from '../src/game/store.ts';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
   args: JSON.parse(process.env.CHROMIUM_ARGS || '[]'), headless: true });
-const url = pathToFileURL(resolve(process.argv[2] || 'dist/offline/POTIFY-A-Wonderful-High-Life.html')).href;
 const errors = [];
 try {
   for (const route of ['title', 'settings']) {
@@ -33,7 +31,7 @@ try {
         return remove.call(this, item);
       };
     }, { key: SAVE_KEY, original });
-    await page.goto(url);
+    await page.goto(await serveOfflineEdition(context, process.argv[2]));
     const button = id => page.getByTestId(id);
     if (route === 'title') {
       await button('button-new-game').tap(); await button('button-cancel-reset').tap();

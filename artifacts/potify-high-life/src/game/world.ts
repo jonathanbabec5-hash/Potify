@@ -1,3 +1,6 @@
+import { dog, dogBounds } from './roofCompanion';
+import { propsOn, PROP_REACH, worldProp } from './worldProps';
+import { CLOSED_GREENHOUSE_DOOR, GREENHOUSE_DOOR } from './everydayProps';
 import type { Area, Interactable, NpcId, ZoneName } from '@/game/runtime';
 
 export type AABB = [number, number, number, number]; // minX, maxX, minZ, maxZ
@@ -19,6 +22,7 @@ export const ROOF_BOUNDS = { minX: -11.6, maxX: 11.6, minZ: -9.6, maxZ: 11.6 };
 export const TOWN_BOUNDS = { minX: 62.5, maxX: 115.5, minZ: -15.5, maxZ: 13.9 };
 
 export const ROOF_COLLIDERS: AABB[] = [
+  dogBounds,
   // apartment walls (door gap x -8..-6 on south)
   [-11, -3, -9, -8.7], [-11, -10.7, -9, -2], [-3.3, -3, -9, -2], [-11, -8, -2.3, -2], [-6, -3, -2.3, -2],
   [-10.7, -8.3, -8.7, -6.9], [-4.4, -3.3, -8.7, -7.9], [-6.6, -5.4, -8.7, -8.1],
@@ -34,8 +38,8 @@ export const ROOF_COLLIDERS: AABB[] = [
 
 const annexColliders: AABB[] = BEDS.slice(6).map(b => [b.x - 1.3, b.x + 1.3, b.z - 0.8, b.z + 0.8]);
 const cartCollider: AABB = [CART.x - 0.7, CART.x + 0.7, CART.z - 0.55, CART.z + 0.55];
-export function roofColliders(glasshouse: boolean, cart: boolean) {
-  return [...ROOF_COLLIDERS, ...(glasshouse ? annexColliders : []), ...(cart ? [cartCollider] : [])];
+export function roofColliders(glasshouse: boolean, cart: boolean, greenhouseDoorOpen = true) {
+  return [...ROOF_COLLIDERS, ...(greenhouseDoorOpen ? [] : [CLOSED_GREENHOUSE_DOOR]), ...(glasshouse ? annexColliders : []), ...(cart ? [cartCollider] : [])];
 }
 export const SHOPS = {
   seed: { name: 'Seed & Signal', x: 68, z: -11, w: 8, d: 6, door: [68, -7.3] as const, color: '#506d58', roof: '#c4a869' },
@@ -69,6 +73,12 @@ export function zoneAt(area: Area, x: number, z: number): ZoneName {
 }
 
 export const STATIC_TARGETS: Interactable[] = [
+  dog,
+  ...propsOn('R').map(prop => {
+    const target = worldProp(prop);
+    return { id: 'prop-' + prop, kind: 'world-prop' as const, x: target.x, z: target.z, r: PROP_REACH,
+      label: target.label, verb: target.verb, area: 'roof' as const, prop };
+  }),
   ...BEDS.map(b => ({ id: `bed-${b.index}`, kind: 'bed' as const, x: b.x, z: b.z, r: 2.0, label: `Bed ${b.index + 1}`, verb: 'Tend', area: 'roof' as Area, index: b.index })),
   { id: 'warehouse-lease', kind: 'warehouse-lease', x: 110.9, z: -1.25, r: 1.8, label: 'Warehouse lease', verb: 'Read', area: 'town' },
   { id: 'freight', kind: 'freight', x: 108, z: -8.65, r: 1.9, label: 'Freight bench', verb: 'Dispatch', area: 'town' },
@@ -78,9 +88,10 @@ export const STATIC_TARGETS: Interactable[] = [
   { id: 'wardrobe', kind: 'wardrobe', x: -3.9, z: -7.2, r: 1.4, label: 'Wardrobe', verb: 'Change', area: 'roof' },
   { id: 'radio', kind: 'radio', x: -6, z: -7.4, r: 1.4, label: 'Rooftop radio', verb: 'Toggle', area: 'roof' },
   { id: 'lease', kind: 'story-item', storyItem: 'lease', x: STORY_POSITIONS.lease[0], z: STORY_POSITIONS.lease[1], r: 1.4, label: 'Lease for Roof 7B', verb: 'Read', area: 'roof' },
+  { id: GREENHOUSE_DOOR.id, kind: 'greenhouse-door', x: GREENHOUSE_DOOR.x, z: GREENHOUSE_DOOR.z, r: GREENHOUSE_DOOR.reach, label: 'Greenhouse door', verb: 'Close', area: 'roof' },
   { id: 'latch', kind: 'story-item', storyItem: 'latch', x: STORY_POSITIONS.latch[0], z: STORY_POSITIONS.latch[1] + 0.45, r: 1.25, label: 'Brass latch', verb: 'Inspect', area: 'roof' },
   { id: 'signal', kind: 'story-item', storyItem: 'signal', x: STORY_POSITIONS.signal[0], z: STORY_POSITIONS.signal[1], r: 1.3, label: 'Broadcast log', verb: 'Read', area: 'roof' },
-  { id: 'ledger', kind: 'story-item', storyItem: 'ledger', x: STORY_POSITIONS.ledger[0], z: STORY_POSITIONS.ledger[1], r: 1.4, label: 'Delivery tag', verb: 'Read', area: 'town' },
+  { id: 'ledger', kind: 'story-item', storyItem: 'ledger', x: STORY_POSITIONS.ledger[0], z: STORY_POSITIONS.ledger[1] + 0.82, r: 1.2, label: 'Delivery tag', verb: 'Read', area: 'town' },
   { id: 'rack', kind: 'rack', x: 7, z: -7.1, r: 1.8, label: 'Drying rack', verb: 'Check', area: 'roof' },
   { id: 'planner', kind: 'planner', x: 4.1, z: -4.6, r: 1.4, label: 'Grow planner', verb: 'Read', area: 'roof' },
   { id: 'home', kind: 'door-up', x: 80, z: 14.2, r: 1.9, label: 'Canopy House · lobby', verb: 'Enter', area: 'town' },

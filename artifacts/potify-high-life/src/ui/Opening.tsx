@@ -7,6 +7,7 @@ import { endOpeningAudio, sfx, unlockAudio } from '@/game/audio';
 import sunrise from '@/assets/cinematic/first-light.webp';
 import tessa from '@/assets/cinematic/tessa.webp';
 import clip from '@/assets/cinematic/turn.mp4';
+import { FirstLightAtmosphere } from './FirstLightAtmosphere';
 import './opening.css';
 
 let firstLight: HTMLImageElement[] | undefined;
@@ -36,6 +37,9 @@ export function Opening() {
   };
   useEffect(() => {
     if (start.current?.complete) setImageReady(true);
+    // Keep the intro navigable even when a cached image never settles.
+    const backup = window.setTimeout(() => setImageReady(true), 1800);
+    return () => window.clearTimeout(backup);
   }, []);
   useEffect(() => {
     if (!opening || ready || !imageReady) return;
@@ -72,13 +76,15 @@ export function Opening() {
   }, [line]);
   if (!opening) return null;
   return <section className="welcome-scene first-light-scene" aria-label="First Light at Canopy House" data-testid="opening-scene">
+    <div className="opening-matte" aria-hidden="true" />
     <div className="opening-film" data-testid="cinematic-stage">
       <img ref={start} src={sunrise} onLoad={() => setImageReady(true)} onError={() => setImageReady(true)} alt="Sunrise pours through the window onto the desk in Apartment 7B." />
+      <FirstLightAtmosphere active={imageReady && opening.turnedAt === null} reduced={opening.reduced} />
       <img src={tessa} alt="Tessa Bloom holds a small ring of brass keys." hidden={line < 0} />
       <video ref={movie} src={clip} muted playsInline preload="auto" aria-hidden="true" className={playing ? 'film-playing' : ''}
         onEnded={reveal} onError={() => { if (ui.get().opening?.turnedAt != null) reveal(); }} />
-      {imageReady && <div className="welcome-fade" aria-hidden="true" style={{ animationDuration: opening.reduced ? '0ms' : FADE_MS + 'ms' }} />}
     </div>
+    {imageReady && <div className="welcome-fade" aria-hidden="true" style={{ animationDuration: opening.reduced ? '0ms' : FADE_MS + 'ms' }} />}
     <div className="welcome-top">
       <button aria-label={muted ? 'Unmute intro' : 'Mute intro'} onClick={() => { unlockAudio(); game.setSettings({ muted: !muted }); }} className="welcome-top-button">
         {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
@@ -86,6 +92,7 @@ export function Opening() {
       <button onClick={go} className="welcome-top-button" data-testid="opening-skip">Skip intro</button>
     </div>
     {ready && opening.turnedAt === null && <div className="welcome-hold">
+      <p className="welcome-hold-caption">Canopy House <span>·</span> 7B</p>
       <button ref={readyButton} onClick={turn} data-testid="opening-turn">Turn to Tessa <ArrowRight size={17} aria-hidden="true" /></button>
     </div>}
     {line >= 0 && <div className="welcome-dialogue" data-testid="opening-dialogue">

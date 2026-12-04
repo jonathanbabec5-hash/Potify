@@ -1,3 +1,4 @@
+import { DeskLease } from '@/ui/DeskLease';
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { game } from '@/game/store';
@@ -16,12 +17,17 @@ function useHotkeys() {
       unlockAudio();
       const target = e.target instanceof Element ? e.target : null;
       const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if ((e.code === 'Enter' || e.code === 'Space') && target?.closest('button, a[href]')) return;
       const u = ui.get();
-      if (!u.inGame || u.opening) return;
-      if (e.code === 'Escape' || e.code === 'KeyP') { if (u.modal) closeModal(); else openModal({ type: 'pause' }); return; }
-      if (e.repeat) return;
+      if (e.defaultPrevented || e.repeat || !u.inGame || u.opening || u.fading || u.glLost) return;
+      if (e.code === 'Escape') {
+        if (u.modal?.type === 'story-page' && u.modal.fromDesk) return;
+        e.preventDefault();
+        if (u.modal) closeModal(); else openModal({ type: 'pause' });
+        return;
+      }
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.closest('[contenteditable]')) return;
+      if ((e.code === 'Enter' || e.code === 'Space') && target?.closest('button, a[href]')) return;
+      if (e.code === 'KeyP') { if (u.modal) closeModal(); else openModal({ type: 'pause' }); return; }
       if (u.modal) {
         const map: Record<string, string> = { KeyI: 'inventory', KeyM: 'map', KeyL: 'calendar', KeyC: 'avatar' };
         if (map[e.code] && u.modal.type === map[e.code]) closeModal();
@@ -39,12 +45,18 @@ function useHotkeys() {
         case 'KeyN': game.setSettings({ muted: !game.getState().settings.muted }); break;
       }
     };
-    const onPointer = () => unlockAudio();
-    const onHide = () => { if (document.hidden) game.save(); };
+    // Touch activation is granted at pointerup on Safari.
+    const onPointer = (event: PointerEvent) => {
+      if ((event.pointerType === 'mouse') === (event.type === 'pointerdown')) unlockAudio();
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onPointer);
-    document.addEventListener('visibilitychange', onHide);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onPointer); document.removeEventListener('visibilitychange', onHide); };
+    window.addEventListener('pointerup', onPointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('pointerup', onPointer);
+    };
   }, []);
 }
 
@@ -86,6 +98,7 @@ export default function GamePage() {
   useHotkeys();
   const inGame = useUI(s => s.inGame);
   const opening = useUI(s => s.opening);
+  const readingLease = useUI(s => s.modal?.type === 'story-page' && s.modal.fromDesk);
   const glLost = useUI(s => s.glLost);
   const muted = useG(s => s.settings.muted);
   const music = useG(s => s.settings.music);
@@ -96,12 +109,12 @@ export default function GamePage() {
 
   useEffect(() => { configureAudio({ muted, music }, inGame); }, [muted, music, inGame]);
 
-  if (!webgl) return <Recovery title="3D isn't available here" body="This browser or device has WebGL turned off. Try a recent Chrome, Firefox, Safari or Edge, or enable hardware acceleration." />;
+  if (!webgl) return <Recovery title="3D isn't available here" body="This game needs WebGL 2. Try a recent Chrome, Firefox, Safari or Edge, or enable hardware acceleration." />;
 
   return (
     <div className="fixed inset-0 grain overflow-hidden bg-ink">
       {!crashed && <GameCanvas key={crashKey} onCrash={() => { setCrashed(true); ui.set({ modal: null }); }} />}
-      {inGame ? (opening ? <Opening /> : <><HUD touch={touch} /><Modals /></>) : <Title />}
+      {inGame ? (opening ? <Opening /> : <><HUD touch={touch} />{readingLease ? <DeskLease /> : <Modals />}</>) : <Title />}
       {!opening && <Toasts />}
       <Fade />
       <Loader />

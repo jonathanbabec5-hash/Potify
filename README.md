@@ -10,9 +10,9 @@
 
 | If you are… | Start here | Try this |
 | --- | --- | --- |
-| A player | [Run the baseline game](#run-locally) | Create a grower, plant a seed and return in the same browser. |
+| A player | [Run the game](#run-locally) | Create a grower, plant a seed and return in the same browser. |
 | A storyteller | [Explore the original campaign](docs/marketing/ORIGINALS.md) | Trace the rooftop vision through the public design archive. |
-| A developer | [Inspect the game state](artifacts/potify-high-life/src/game/store.ts) | Follow how the baseline records the player’s progress. |
+| A developer | [Inspect the game state](artifacts/potify-high-life/src/game/store.ts) | Follow how the game records the player’s progress. |
 | A worldbuilder | [Read the world bible](https://github.com/jonathanbabec5-hash/potify-city-canon) | Compare a design idea with what the game actually supports. |
 
 [Complete repository directory tree](docs/DIRECTORY.md) · [Whitepaper](docs/WHITEPAPER.md) · [Marketing and sales plan](docs/MARKETING.md) · [Build log](docs/BUILD-LOG.md)
@@ -42,7 +42,7 @@ The market-square board carries signed crop orders and festival invitations. Ups
 
 [Roof 7B concept art for the next 3D modeling pass](docs/concept-art/canopy-house/README.md) covers the rooftop, grow workroom, plant forms and workshop props.
 
-Apartment 7B is on the seventh floor. Leave the lease table and head east to the lift, or climb the right-hand stair flight, turn at the window, and take the left flight back to the next hall. Every landing from 1 through 24 is walkable. The last flight opens onto the growing roof. Your position saves mid-climb.
+Apartment 7B is on the seventh floor. Leave the lease table and head east to the lift, or climb the right-hand stair flight, turn at the window, and take the left flight back to the next hall. Every landing from 1 through 24 is walkable. The last flight opens onto the growing roof. Your position saves mid-climb. Open **Pause → Map & goals → Canopy House · Rooms & visitors** to find doors, shared spaces and resident routines.
 
 | Floor | What happens there |
 | --- | --- |
@@ -60,7 +60,7 @@ The opening illustration comes from the original campaign. The interior and skyl
 
 [Writing for POTIFY City](docs/STORY-AND-WORLD.md) covers the residents, the Chronicles and how to review a new in-world story beat.
 
-The [Canopy House development branch](https://github.com/jonathanbabec5-hash/Potify/tree/redesign/first-harvest-neighborhood/artifacts/potify-high-life) includes the first rooftop project choice, crop-status tags, and neighborhood stories at the fourth-floor kitchen and Seed & Signal. Follow [development and playtest notes in PR #5](https://github.com/jonathanbabec5-hash/Potify/pull/5).
+The original [Canopy House development branch](https://github.com/jonathanbabec5-hash/Potify/tree/redesign/first-harvest-neighborhood/artifacts/potify-high-life) introduced the first rooftop project choice, crop-status tags, and neighborhood stories at the fourth-floor kitchen and Seed & Signal. Follow [development and playtest notes in PR #5](https://github.com/jonathanbabec5-hash/Potify/pull/5).
 
 ## Original development and marketing archive
 
@@ -88,11 +88,11 @@ pnpm --filter @workspace/potify-high-life test
 PORT=5173 BASE_PATH=/ pnpm --filter @workspace/potify-high-life build
 ```
 
-The client build is written to `artifacts/potify-high-life/dist/public`. No external wallet is required to play the baseline game.
+The client build is written to `artifacts/potify-high-life/dist/public`. The game runs locally with fictional simSOL.
 
 ## Mobile frame budget
 
-The gameplay target is 30 frames per second. On your phone, walk through the area you want to check, then open **Pause → Settings**. The last active play sample shows average FPS and the 95th-percentile frame time. At 30 FPS the frame budget is 33.3 ms. Sampling restarts after a menu, a zone change, or switching apps.
+The gameplay target is 60 frames per second. The renderer adjusts internal resolution during play to stay near a 16.7 ms frame budget. On your phone, walk through the area you want to check, then open **Pause → Settings**. The last active play sample shows average FPS and the 95th-percentile frame time. Sampling restarts after a menu, a zone change, or switching apps.
 
 To compare art changes on the same machine, build the downloadable edition and run the following from `artifacts/potify-high-life` with Node 24, Playwright and its Chromium installed. If Playwright is installed separately, set `PLAYWRIGHT_MODULE` to its module path.
 
@@ -100,7 +100,7 @@ To compare art changes on the same machine, build the downloadable edition and r
 PROFILE_SECONDS=60 npm run profile:mobile -- --check
 ```
 
-The benchmark walks Apartment 7B, the mature rooftop, evening greenhouse, floor 24 and market in a fresh offline save for each location. It reports average FPS, 95th-percentile frame time, draw calls and internal image width for a 390 × 844 touch viewport. The check fails if a route averages below 30 FPS. Compare the slow frames too, and repeat on a physical phone to check sustained performance under heat.
+The benchmark walks Apartment 7B, the mature rooftop, evening greenhouse, floor 24 and market in a fresh offline save for each location. It reports average FPS, 95th-percentile frame time, draw calls and internal image width for a 390 × 844 touch viewport. The check uses a 60 FPS target by default. Pass `--target=58` for a 60 Hz display with a lower measured refresh rate. The old software-renderer measurements below predate the new target. Use a physical iPhone to measure sustained performance on Safari.
 
 Before the eye-level update on November 27, 2026, a 60-second run per route in headless Chromium 158 with SwiftShader produced the following reference measurements. The build used the Full graphics setting with adaptive resolution. Width is the median internal 3D canvas width in pixels. The touch controls and text render at the browser's display resolution.
 

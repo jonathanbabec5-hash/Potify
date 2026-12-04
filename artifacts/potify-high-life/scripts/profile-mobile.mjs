@@ -1,10 +1,9 @@
 // After npm run build:offline, use Node 24 with Playwright and its Chromium installed.
-// PROFILE_SECONDS=60 lengthens each route. --check enforces a 30 FPS average
+// PROFILE_SECONDS=60 lengthens each route. --check enforces a 60 FPS average
 // per route. Pass --resident to walk with the third-person character visible. The separately reported p95 exposes hitches hidden by an average.
+import { serveOfflineEdition } from './offline-test-route.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { game, SAVE_KEY } from '../src/game/store.ts';
 
 const require = createRequire(import.meta.url);
@@ -12,6 +11,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const seconds = Number(process.env.PROFILE_SECONDS || 8.8);
 assert.ok(seconds >= 4 && Number.isFinite(seconds), 'PROFILE_SECONDS must be at least four seconds');
 const args = process.argv.slice(2);
+const target = Number(args.find(arg => arg.startsWith('--target='))?.slice(9) ?? 60);
+assert.ok(Number.isFinite(target) && target > 0, 'Target must be a positive frame rate');
 const hairStyle = args.find(arg => arg.startsWith('--hair='))?.slice(7);
 if (hairStyle) assert.ok(['sweep', 'coils', 'tail'].includes(hairStyle), 'Choose sweep, coils or tail');
 const build = args.find(arg => !arg.startsWith('--')) || 'dist/offline/POTIFY-A-Wonderful-High-Life.html';
@@ -75,7 +76,7 @@ try {
     });
     await page.addInitScript(({ key, save }) => localStorage.setItem(key, JSON.stringify(save)), { key: SAVE_KEY, save });
     await page.addInitScript(installMeter);
-    await page.goto(pathToFileURL(resolve(build)).href);
+    await page.goto(await serveOfflineEdition(context, build));
     await page.getByTestId('button-continue').click();
     await page.getByTestId('joystick').waitFor();
     await page.waitForTimeout(4500);
@@ -107,5 +108,5 @@ try {
 }
 assert.deepEqual(errors, []);
 if (args.includes('--check')) {
-  for (const result of results) assert.ok(result.fps >= 30, result.name + ' fell below 30 FPS');
+  for (const result of results) assert.ok(result.fps >= target, result.name + ' fell below ' + target + ' FPS');
 }

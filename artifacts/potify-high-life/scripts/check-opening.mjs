@@ -1,14 +1,12 @@
+import { serveOfflineEdition } from './offline-test-route.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { mkdir } from 'node:fs/promises';
 import { SAVE_KEY } from '../src/game/store.ts';
 import { HIGH_CAMERA, FIRST_LIGHT_YAW } from '../src/game/opening.ts';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const run=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE,args:JSON.parse(process.env.CHROMIUM_ARGS||'[]')});
-const url=pathToFileURL(resolve(process.argv[2]||'dist/offline/POTIFY-A-Wonderful-High-Life.html')).href;
 const read=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),SAVE_KEY);
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const out=process.env.QA_OUT;
@@ -20,7 +18,7 @@ async function enter(mobile,reducedMotion){
  const p=await ctx.newPage();
  p.setDefaultTimeout(28000);
  p.on('pageerror',e=>fault.push(e.message));
- await p.goto(url);
+ await p.goto(await serveOfflineEdition(ctx, process.argv[2]));
  await p.getByTestId('button-continue').click();
  await p.getByTestId('input-name').fill('Canopy tester');
  await p.getByTestId('checkbox-ack').click();
@@ -62,6 +60,8 @@ try{
  await lease.waitFor();
  if(out)await p.screenshot({path:out+'/rear-phone.png'});
  await lease.tap();
+ await p.getByTestId('desk-lease').waitFor();
+ await p.getByTestId('set-lease-down').tap();
  assert.equal((await read(p)).story.leaseRead,true);
  await p.reload();
  await p.getByTestId('button-continue').tap();
@@ -83,6 +83,9 @@ try{
  await readPrompt.waitFor();
  if(out)await d.p.screenshot({path:out+'/rear-desktop.png'});
  await d.p.keyboard.press('KeyE');
+ await d.p.getByTestId('desk-lease').waitFor();
+ await d.p.keyboard.press('Escape');
+ await d.p.getByTestId('desk-lease').waitFor({ state:'hidden' });
  assert.equal((await read(d.p)).story.leaseRead,true);
  console.log('PASS desktop: reduced-motion, mute, skip, quiet lease prompt and keyboard interaction.');
  assert.deepEqual(fault,[]);

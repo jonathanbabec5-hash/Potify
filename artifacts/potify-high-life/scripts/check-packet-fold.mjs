@@ -1,10 +1,10 @@
 // Start with pre-encounter saves and use the shop, bed and kitchen controls.
+import { resolve } from 'node:path';
 // Position fixtures shorten the walks between those three places.
+import { serveOfflineEdition } from './offline-test-route.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { game, SAVE_KEY, validateSave } from '../src/game/store.ts';
 import { MUG_SCENE } from '../src/game/fourthMug.ts';
 
@@ -14,7 +14,6 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE,
   args: JSON.parse(process.env.CHROMIUM_ARGS || '[]'),
 });
-const url = pathToFileURL(resolve(process.argv[2] || 'dist/offline/POTIFY-A-Wonderful-High-Life.html')).href;
 const captures = process.env.PACKET_CAPTURE_DIR;
 const counter = { zone: 'town', x: 68, z: -6.55 };
 const bed = { zone: 'tower', floor: 7, x: -7.15, z: -3.45 };
@@ -86,7 +85,7 @@ try {
       sessionStorage.removeItem('packet-test-position');
       localStorage.setItem(key, JSON.stringify(save));
     }, { initial: state, key: SAVE_KEY });
-    await page.goto(url);
+    await page.goto(await serveOfflineEdition(context, process.argv[2]));
     await page.getByTestId('button-continue').tap();
     await page.getByTestId('button-action').filter({ hasText: 'Seed & Signal' }).waitFor();
     if (noticed === 'fold') await capture(page, 'counter-approach');

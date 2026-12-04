@@ -1,3 +1,6 @@
+import { EssenceAlbum } from './GardenEssence';
+import { houseWeek } from '@/houseWeek/bridge';
+import { LandingNoticePaper } from './LandingNoticePaper';
 import { useState } from 'react';
 import { game } from '@/game/store';
 import { closeModal, openModal, toast, useG, useUI, type Modal } from '@/game/runtime';
@@ -29,11 +32,7 @@ function Notices({ town, floor }: { town: boolean; floor: number }) {
   return (
     <div className="grid gap-3">
       {notices.map(note => note && (
-        <article key={note.title} className="border-l-4 border-jade bg-[#f6ebd1] px-4 py-3 text-[#342f25]">
-          <h3 className="font-display text-xl leading-tight">{note.title}</h3>
-          <p className="my-2 leading-relaxed">{note.body}</p>
-          <p className="text-sm font-bold text-[#49563b]">— {note.signed}</p>
-        </article>
+        <LandingNoticePaper key={note.title} note={note} />
       ))}
       {town && <button className={button} onClick={() => openModal({ type: 'map' })}>Open neighborhood map</button>}
     </div>
@@ -489,7 +488,7 @@ export function HousePanel({ room }: { room: Room }) {
       ) : room === 'lift' ? (
         <Lift />
       ) : room === 'album' ? (
-        <Album />
+        <><Album /><EssenceAlbum /></>
       ) : room === 'fourth-mug' ? (
         <FourthMug />
       ) : room === 'festival' ? (

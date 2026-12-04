@@ -13,14 +13,14 @@ function measure(interval, count, initial = 1) {
   return results;
 }
 
-test('slow frames reduce resolution to its floor and stable 30 FPS holds it', () => {
+test('slow frames reduce resolution and 60 Hz holds it', () => {
   const slow = measure(50, 240);
   assert.equal(slow[0].report.fps, 20);
   assert.equal(slow[0].report.p95, 50);
   assert.equal(slow[0].report.calls, 84);
   assert.equal(slow[0].next, 0.76);
   assert.equal(slow.at(-1).next, 0.64);
-  const steady = measure(1000 / 30, 230);
+  const steady = measure(1000 / 60, 440);
   assert.ok(steady.length >= 3);
   assert.ok(steady.every(result => result.next === 1));
 });

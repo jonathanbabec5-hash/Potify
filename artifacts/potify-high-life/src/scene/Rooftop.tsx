@@ -1,3 +1,10 @@
+import { Suspense } from 'react';
+import { useGLTF } from '@react-three/drei';
+import { dog } from '@/game/roofCompanion';
+import dogModel from '@/assets/roof-companion.glb?url';
+import roofCraft from '@/assets/roof-craft.glb?url';
+import { WorldPropMeshes } from './WorldPropMeshes';
+import { GreenhouseDoor } from './GreenhouseDoor';
 import { Matrix4, InstancedMesh } from 'three';
 import { SurfaceBlock } from './Surfaces';
 import { GrowRoom } from './GrowRoom';
@@ -30,6 +37,26 @@ function StringLights() {
   return <instancedMesh ref={ref} args={[undefined, lampMat, 28]}><icosahedronGeometry args={[0.09,0]} /></instancedMesh>;
 }
 
+function TowerWindows() {
+  const rows = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = rows.current;
+    if (!mesh) return;
+    const transform = new Matrix4();
+    for (let i = 0; i < 24; i++) mesh.setMatrixAt(i, transform.makeTranslation(0, -3 - i * 3.6, 12.55));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, []);
+  return <instancedMesh ref={rows} args={[undefined, windowMat, 24]}>
+    <boxGeometry args={[20, 1.6, 0.1]} />
+  </instancedMesh>;
+}
+
+function RoofModel({ url }: { url: string }) {
+  const { scene } = useGLTF(url);
+  return <primitive object={scene} />;
+}
+
 export function Rooftop() {
   const zone = useUI(s => s.zone);
   const aptFloor = useMemo(() => tileTex('#e9c79a', '#ddb788', 4, 3), []);
@@ -41,11 +68,14 @@ export function Rooftop() {
     <group>
       <group position-y={-86.4} scale={[1.4,2.15,1.4]}><CanalSkyline /></group>
       <RoofProjects />
+      <WorldPropMeshes floor="R" />
+      <Suspense fallback={null}><RoofModel url={roofCraft} /></Suspense>
+      <group position={[dog.x, 0, dog.z]}>
+        <Suspense fallback={null}><RoofModel url={dogModel} /></Suspense>
+      </group>
       {/* building mass */}
       <mesh position={[0, -43.4, 1]} material={mat('#c9bba1')}><boxGeometry args={[25, 86.4, 23]} /></mesh>
-      {Array.from({ length: 24 }).map((_, i) => (
-        <mesh key={i} position={[0, -3 - i * 3.6, 12.55]} material={windowMat}><boxGeometry args={[20, 1.6, 0.1]} /></mesh>
-      ))}
+      <TowerWindows />
       <SurfaceBlock at={[0,-0.036,1]} size={[24.6,0.07,22.6]} finish="concrete" color="#deccb3" tile={3.2}/>
       {/* parapet */}
       {[[0, -10.2, 25, 0.5], [0, 12.2, 25, 0.5]].map(([x, z, w, d], i) => (
@@ -119,6 +149,7 @@ export function Rooftop() {
           <mesh position={[-0.03, 0.025, 0.06]} rotation-z={Math.PI / 2} material={mat('#e8b35c', 0.42)}><cylinderGeometry args={[0.055, 0.055, 0.33, 8]} /></mesh>
           <mesh position={[-0.205, 0.025, 0.06]} material={mat('#e8b35c', 0.42)}><torusGeometry args={[0.07, 0.018, 5, 10]} /></mesh>
         </group>
+        <GreenhouseDoor />
         <GrowRoom glazing={!inGh}/>
         <WorkshopBench />
         <mesh position={[3.45, 1.3, -4.6]} rotation-y={Math.PI / 2}>
@@ -157,12 +188,6 @@ export function Rooftop() {
       ))}
       <mesh position={[-9, 0.45, 9.8]} material={mat('#886951')} castShadow><boxGeometry args={[3, 0.25, 1]} /></mesh>
       <mesh position={[-9, 0.85, 10.25]} material={mat('#886951')}><boxGeometry args={[3, 0.6, 0.15]} /></mesh>
-      {[[-11.6, -0.8], [-11.6, 7.4], [11.6, 0], [11.6, 3.6], [-1.5, -9.6], [1.5, -9.6]].map(([x, z], i) => (
-        <group key={i} position={[x, 0, z]}>
-          <mesh position={[0, 0.3, 0]} material={mat(['#986344', '#506d58', '#c4a869'][i % 3])}><cylinderGeometry args={[0.35, 0.25, 0.6, 7]} /></mesh>
-          <mesh position={[0, 0.9, 0]} material={mat('#65904a')}><icosahedronGeometry args={[0.45, 0]} /></mesh>
-        </group>
-      ))}
       <group position={[0, 0, -9.4]}>
         <mesh position={[0, 2, 0]} material={mat('#13293a')}><cylinderGeometry args={[0.08, 0.1, 4, 5]} /></mesh>
         <mesh position={[0, 4.1, 0]} material={lampMat}><icosahedronGeometry args={[0.18, 0]} /></mesh>
