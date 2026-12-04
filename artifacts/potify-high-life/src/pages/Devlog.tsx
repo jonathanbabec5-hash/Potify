@@ -4,6 +4,8 @@ import { ArrowDown, ArrowLeft, ArrowUpRight, BookOpen, Sprout } from 'lucide-rea
 import { devlogChangelog, devlogDisclosure, devlogSections } from '@/content/devlogRegistry';
 import './devlog.css';
 
+const fontsUrl = 'https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap';
+
 const questions = [
   'How long should a day feel when there is time for both errands and a slow evening?',
   'Which farm tools or care actions would make the growing loop feel more satisfying?',
@@ -21,9 +23,17 @@ export default function Devlog() {
     const originalTitle = document.title;
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     const originalDescription = description?.content;
+    // A failed font request must never reject the route's CSS preload.
+    const fonts = document.createElement('link');
+    if (window.location.protocol !== 'file:' && import.meta.env.VITE_SINGLE_FILE !== 'true') {
+      fonts.rel = 'stylesheet';
+      fonts.href = fontsUrl;
+      document.head.append(fonts);
+    }
     document.title = 'City Devlog | POTIFY: A Wonderful High Life';
     if (description) description.content = 'Spoiler-safe development notes for POTIFY: A Wonderful High Life, an original 3D neighborhood life-simulation game.';
     return () => {
+      fonts.remove();
       document.title = originalTitle;
       if (description && originalDescription) description.content = originalDescription;
     };
